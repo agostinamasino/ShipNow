@@ -8,6 +8,7 @@ import ordersPaths from '../docs/paths/orders.js';
 import healthPaths from '../docs/paths/health.js';
 import mocksPaths from '../docs/paths/mocks.js';
 import loggerPaths from '../docs/paths/logger.js';
+import shipmentsPaths from '../docs/paths/shipments.js';
 import filesPaths from '../docs/paths/files.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -27,7 +28,8 @@ const openapi = {
     { name: 'Products', description: 'Productos.' },
     { name: 'Users', description: 'Usuarios y roles.' },
     { name: 'Orders', description: 'Creación, listado y consulta de pedidos; también participan en mocks y seed.' },
-    { name: 'Deliveries', description: 'Entregas relacionadas dentro del módulo de mocks, sin CRUD propio.' },
+    { name: 'Deliveries', description: 'Modelo Delivery utilizado en mocks, seed y el recurso público shipments.' },
+    { name: 'Shipments', description: 'CRUD transaccional y tracking de envíos: documentos Delivery.' },
     { name: 'Mocks', description: 'Generación en memoria y carga de datos de prueba.' },
     { name: 'Logger', description: 'Demostración de logging disponible solo en desarrollo.' },
     { name: 'Health', description: 'Respuesta del servidor.' },
@@ -36,7 +38,7 @@ const openapi = {
     schemas,
     responses,
   },
-  paths: { ...productsPaths, ...usersPaths, ...ordersPaths, ...healthPaths, ...mocksPaths, ...loggerPaths, ...filesPaths },
+  paths: { ...shipmentsPaths, ...productsPaths, ...usersPaths, ...ordersPaths, ...healthPaths, ...mocksPaths, ...loggerPaths, ...filesPaths },
 };
 
 export default openapi;

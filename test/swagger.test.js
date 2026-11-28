@@ -22,8 +22,9 @@ test('OpenAPI define estructura 3.0.3, versión real, tags y contenedores docume
   assert.equal(openapi.info.version, packageJson.version);
   assert.ok(openapi.info.description.trim());
   assert.deepEqual(openapi.tags.map(tag => tag.name),
-    ['Products', 'Users', 'Orders', 'Deliveries', 'Mocks', 'Logger', 'Health']);
+    ['Products', 'Users', 'Orders', 'Deliveries', 'Shipments', 'Mocks', 'Logger', 'Health']);
   assert.deepEqual(Object.keys(openapi.paths).sort(), [
+    '/api/shipments', '/api/shipments/{id}', '/api/shipments/{id}/tracking',
     '/api/products', '/api/users', '/health', '/api/mocks/users', '/api/mocks/couriers',
     '/api/mocks/orders', '/api/mocks/deliveries', '/api/mocks/seed', '/api/logger-test',
     '/api/orders', '/api/orders/{id}',

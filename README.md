@@ -4,10 +4,10 @@ API académica de logística para Backend 3, con Node.js >=22.21.0, Express 5,
 MongoDB/Mongoose y ES Modules. Utiliza Multer, Winston, Swagger/OpenAPI y testing
 con node:test, Mocha, Chai y Supertest.
 
-Estado actual, Entrega Final · Etapa 3: **656 pruebas automatizadas**: 227 de regresión,
-401 funcionales simuladas y 28 de integración con MongoDB real. Se conservan las
-**17 verificaciones Docker independientes**, **19 operaciones HTTP**, **30 schemas OpenAPI**
-y **34 códigos de error**. No se incorporan endpoints ni reglas nuevas de envíos.
+Estado actual, Entrega Final · Etapa 4: **738 pruebas automatizadas**: 232 de regresión,
+460 funcionales simuladas y 46 de integración con MongoDB real. Se conservan las
+**17 verificaciones Docker independientes**, **25 operaciones HTTP**, **36 schemas OpenAPI**
+y **48 códigos de error**. Incluye CRUD de envíos y tracking transaccional.
 ## Índice
 
 - [Descripción del proyecto](#shipnow)
@@ -18,6 +18,7 @@ y **34 códigos de error**. No se incorporan endpoints ni reglas nuevas de enví
 - [Ejecución local](#ejecutar)
 - [Configuración y política de endpoints por entorno](#configuración-productiva-health-y-endpoints-internos--módulo-8)
 - [Endpoints principales](#probar-con-postman-o-thunder-client) y [Orders](#pedidos-orders)
+- [Envíos y tracking](#envíos-y-tracking--entrega-final)
 - [Paginación y límites](#paginación-de-listados--módulo-8)
 - [Mocks](#vistas-previas-de-mocks) y [seed](#cargar-un-lote-de-prueba)
 - [Manejo de errores](#respuestas-de-error)
@@ -44,9 +45,9 @@ npm ci --include=dev
 npm test
 ```
 
-Resultado verificado: **656 pruebas automatizadas** (227 + 401 + 28), sin fallos.
+Resultado verificado: **738 pruebas automatizadas** (232 + 460 + 46), sin fallos.
 Sin Docker, ejecutar `npm run test:regression` y `npm run test:functional` para las
-628 pruebas anteriores; eso no constituye una ejecución completa con persistencia real.
+692 pruebas sin MongoDB real; eso no constituye una ejecución completa con persistencia real.
 Mocha, Chai y Supertest se instalan como devDependencies; no usar
 una instalación exclusivamente productiva para ejecutar estas suites.
 
@@ -62,12 +63,12 @@ Para Docker: `docker build -t shipnow:m8 .` y seguir el
 [ejemplo completo con MongoDB aislado](#ejemplo-docker-completo-con-mongodb-local-aislado).
 Incluye red, variables externas, volúmenes y espera de health antes de consultar
 Swagger. Después, `node docker-tests/verify.mjs` ejecuta **17 verificaciones reales**
-independientes de `npm test`. El catálogo contiene **19 operaciones y 30 schemas**.
+independientes de `npm test`. El catálogo contiene **25 operaciones y 36 schemas**.
 Las instrucciones detalladas conservan alternativas PowerShell y Linux/macOS.
 
 ## Arquitectura por capas
 
-Products, Users, Orders y mocks siguen la arquitectura por capas.
+Products, Users, Orders, Shipments y mocks siguen la arquitectura por capas.
 
 | Capa | Responsabilidad |
 | --- | --- |
@@ -123,7 +124,7 @@ src/
   routes/                # Rutas y delegación
   controllers/           # Solicitud y respuesta HTTP exitosa
   services/              # Reglas de negocio y generación de mocks
-  repositories/          # Operaciones Mongoose y transacción de seed
+  repositories/          # Operaciones Mongoose, seed y transacciones de envíos
   models/                # Product, User, Order, Delivery y UploadedFile
   errors/                # Catálogo, AppError y traducción de errores de archivos
   middlewares/           # Errores, 404, HTTP logging y recepción multipart
@@ -569,7 +570,7 @@ vulnerabilidades**. No se realizó un escaneo de vulnerabilidades del sistema
 operativo de la imagen ni se actualizaron dependencias. Mocha, Chai y Supertest
 son intencionalmente ausentes: la suite local sigue ejecutándose con
 `npm ci --include=dev`. Las 628 pruebas anteriores se conservan; `npm test` ahora
-incluye otras 28 con MongoDB Docker real. Este verificador de la imagen productiva
+incluye 46 con MongoDB Docker real, además de 232 de regresión y 460 funcionales. Este verificador de la imagen productiva
 sigue siendo adicional e independiente de la suite completa.
 
 ## Instalación desde un clon limpio (PowerShell)
@@ -742,11 +743,11 @@ inexistente devuelven 404 con códigos diferentes. Un ID mal formado en la ruta
 devuelve 400 antes de consultar la base. Los fallos inesperados devuelven 500.
 El parser también aplica `INVALID_JSON` (incluido JSON `null`) y el límite de 100 KB.
 
-No existe PATCH de estados ni CRUD independiente de Deliveries. La consigna pide
-actualizar estados «si aplica»: el alcance actual no define transiciones ni reglas
-de sincronización entre un pedido y sus entregas. Se prueba la validación de enums
-al crear, sin introducir una operación de actualización ni transiciones inventadas.
-Crear un pedido tampoco crea o modifica entregas.
+Orders conserva GET/POST y consulta individual, sin PATCH propio. La actualización
+operativa se realiza mediante `/api/shipments` sobre Delivery, con transiciones y
+sincronización transaccional de Order. Crear un pedido no crea un envío. Se conserva
+el contrato de creación con estados avanzados, pero únicamente un pedido pending
+puede iniciar el flujo nuevo; no se reparan pedidos históricos automáticamente.
 
 Para probar manualmente en una base de prueba con MongoDB conectado, los siguientes
 comandos insertan un pedido. Usá el ID de un usuario USER existente.
@@ -1050,7 +1051,7 @@ incluyen `error.details.fields` con nombres de campos permitidos.
 | Código | HTTP | Situación |
 | --- | --- | --- |
 | `DATABASE_UNAVAILABLE` | 503 | Health en production con readyState distinto de 1; recuperación automática al reconectar. |
-| `INVALID_PAGINATION` | 400 | page/limit inválidos o desplazamiento mayor a 10000 en los cinco listados paginados. |
+| `INVALID_PAGINATION` | 400 | page/limit inválidos o desplazamiento mayor a 10000 en los seis listados paginados. |
 | `INVALID_JSON` | 400 | El parser rechaza el cuerpo como JSON. |
 | `PAYLOAD_TOO_LARGE` | 413 | El cuerpo JSON supera el límite de 100 KB de `express.json()`. |
 | `ROUTE_NOT_FOUND` | 404 | Ninguna ruta responde al método y la URL solicitados. |
@@ -1083,6 +1084,20 @@ incluyen `error.details.fields` con nombres de campos permitidos.
 | `FILE_METADATA_PERSISTENCE_FAILED` | 500 | No se pudieron guardar los metadatos. |
 | `FILE_INVALID_ID` | 400 | El identificador de los metadatos del archivo no es un ObjectId válido. |
 | `FILE_NOT_FOUND` | 404 | No existen los metadatos o el contenido físico del archivo. |
+| `SHIPMENT_INVALID_ID` | 400 | ObjectId del envío inválido. |
+| `SHIPMENT_NOT_FOUND` | 404 | Envío inexistente. |
+| `SHIPMENT_INVALID_REQUEST` | 400 | Body vacío, IDs mal formados, propiedades desconocidas o internas. |
+| `SHIPMENT_ORDER_NOT_ELIGIBLE` | 409 | Pedido fuera de pending. |
+| `SHIPMENT_COURIER_NOT_FOUND` | 404 | Repartidor inexistente. |
+| `SHIPMENT_INVALID_COURIER_ROLE` | 400 | El usuario no tiene rol COURIER. |
+| `SHIPMENT_ALREADY_EXISTS` | 409 | Envío duplicado para un pedido, incluida colisión de índice. |
+| `SHIPMENT_INVALID_STATUS` | 400 | Estado fuera del enum. |
+| `SHIPMENT_INVALID_TRANSITION` | 409 | Salto, retroceso o modificación de un envío finalizado. |
+| `SHIPMENT_REASSIGNMENT_NOT_ALLOWED` | 409 | Cambio de repartidor fuera de assigned. |
+| `SHIPMENT_DELETE_NOT_ALLOWED` | 409 | Eliminación fuera de assigned. |
+| `SHIPMENT_CONFLICT` | 409 | Conflicto concurrente o escritura condicional no satisfecha. |
+| `SHIPMENT_INCONSISTENT_REFERENCES` | 409 | Estados o referencias asociados inconsistentes. |
+| `SHIPMENT_UNAVAILABLE` | 503 | Conexión o soporte transaccional no disponible, o índice único no inicializable. |
 
 El ejemplo anterior corresponde a HTTP 400 al enviar un producto con `price`
 inválido. Estos son otros cuerpos completos que devuelve la API.
@@ -1392,7 +1407,7 @@ curl -i "$base/api/mocks/deliveries?qty=1"
 
 ### Alcance documentado
 
-La especificación contiene **19 operaciones** y **30 schemas reutilizables**.
+La especificación contiene **25 operaciones** y **36 schemas reutilizables**.
 Health documenta 200 y 503 DATABASE_UNAVAILABLE, sus diferencias por entorno y recuperación.
 
 | Tag | Operaciones o representación |
@@ -1400,14 +1415,16 @@ Health documenta 200 y 503 DATABASE_UNAVAILABLE, sus diferencias por entorno y r
 | Products | GET y POST `/api/products`. |
 | Users | GET y POST `/api/users`, GET y POST `/api/users/{id}/documents`, y vistas previas de usuarios y repartidores con el tag Mocks. |
 | Orders | GET y POST `/api/orders`, GET `/api/orders/{id}`, GET y POST `/api/orders/{id}/receipts` y GET `/api/mocks/orders`, junto con Mocks. También participa en el seed. |
-| Deliveries | Schema de entrega y GET `/api/mocks/deliveries`, junto con Mocks. También participa en los lotes del seed. |
+| Deliveries | Modelo persistido Delivery, utilizado por Shipments, mocks y seed. |
+| Shipments | POST/GET `/api/shipments`, GET/PATCH/DELETE `/api/shipments/{id}` y GET `/api/shipments/{id}/tracking`. |
 | Mocks | Cuatro GET de vistas previas y POST `/api/mocks/seed`. |
 | Logger | GET `/api/logger-test`, herramienta de validación disponible solo en desarrollo. |
 | Health | GET `/health`. |
 | Users y Orders | GET `/api/files/{fileId}/download` recupera contenido asociado mediante su ID de metadatos. |
 
 Orders incluye creación y consultas propias; OpenAPI representa `:id` como `{id}`.
-Deliveries se documenta mediante su modelo, mocks y seed, sin rutas CRUD propias.
+Delivery es el modelo de los envíos públicos de `/api/shipments`, además de participar
+en mocks y seed. No existe un recurso paralelo `/api/deliveries`.
 El modelo actual tampoco incluye ítems de pedido, precios por línea, totales o
 relaciones entre Order y Product. Esos conceptos quedan fuera de los schemas.
 La API no tiene autenticación y la especificación no declara respuestas 401/403.
@@ -1476,7 +1493,7 @@ este HTTP 400 de mocks.
 
 Las validaciones de Products, Users y Orders pueden incluir `error.details.fields` con
 nombres de campos permitidos. Los ejemplos se construyen a partir del catálogo
-de 34 códigos. Si varios códigos usan el mismo status, aparecen como ejemplos
+de 48 códigos. Si varios códigos usan el mismo status, aparecen como ejemplos
 de una única respuesta OpenAPI, sin sobrescribirse.
 
 Ejecutá la regresión con estos comandos, válidos en ambos sistemas.
@@ -1501,8 +1518,8 @@ ni archivos nuevos en la carpeta real `logs/`.
 
 ## Módulo 6 · Testing funcional
 
-La suite completa tiene **656 pruebas**: 227 de regresión, 401 funcionales
-simuladas y 28 de integración real. El verificador de la imagen productiva
+La suite completa tiene **738 pruebas**: 232 de regresión, 460 funcionales
+simuladas y 46 de integración real. El verificador de la imagen productiva
 continúa separado, con 17 verificaciones reales aprobadas en la etapa anterior.
 
 La suite nueva usa **Mocha**, **Chai** y **Supertest**, instalados como
@@ -1518,12 +1535,12 @@ para ejecutar estas pruebas.
 
 | Ubicación | Ejecutor y alcance |
 | --- | --- |
-| `test/` | 227 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
-| `tests/` | 401 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/` y `environment/`. |
+| `test/` | 232 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
+| `tests/` | 460 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/`, `environment/` y `shipments/`. |
 | `tests/support/` | Helpers de expectativas, reemplazos, invariantes del dominio y barreras de aislamiento. |
 | `test-support/setup.js` | Preparación del entorno de regresión y funcionales simuladas; no se carga en integración. |
 | `.mocharc.json` | Carga la preparación y los hooks globales; descubre únicamente `tests/**/*.test.js`. |
-| `integration-tests/` | 28 pruebas Mocha/Chai/Supertest reales, con ejecutor Docker, worker y barreras propios. No usa `.mocharc.json` ni los stubs de `tests/`. |
+| `integration-tests/` | 46 pruebas Mocha/Chai/Supertest reales, con ejecutor Docker, worker y barreras propios. No usa `.mocharc.json` ni los stubs de `tests/`. |
 
 La separación es de ejecutores y organización: la regresión también contiene
 pruebas HTTP, mientras que la suite nueva utiliza Supertest de forma sistemática.
@@ -1541,9 +1558,9 @@ npm test
 
 `npm test` encadena regresión, funcionales simuladas e integración real en procesos
 separados; cualquier fallo impide informar éxito. Node descubre `test/*.test.js`,
-Mocha simulado `tests/**/*.test.js` y el worker real carga explícitamente los dos
+Mocha simulado `tests/**/*.test.js` y el worker real carga explícitamente los tres
 archivos `integration-tests/*.test.mjs`. No se duplican archivos ni se debilitan
-los guards existentes. Las dos ejecuciones completas dieron **656 aprobadas y cero
+los guards existentes. Las dos ejecuciones completas dieron **738 aprobadas y cero
 fallos**, sin limpieza manual entre ellas.
 
 Para seleccionar casos de Mocha, por ejemplo Orders:
@@ -1577,9 +1594,9 @@ de llegar al service. Las comprobaciones documentales de regresión verifican la
 operaciones, schemas, enums, defaults, referencias `$ref`, ejemplos y respuestas
 HTTP con persistencia simulada.
 
-No se prueba actualización de estados: no existe PATCH y el dominio no define
-transiciones ni sincronización con Delivery. Tampoco se afirma cobertura de CRUD
-de Deliveries, autenticación, ítems o totales de pedidos.
+Se prueban CRUD de Delivery mediante `/api/shipments`, transiciones, sincronización
+con Order, concurrencia y tracking. No existe PATCH propio de Order, autenticación,
+ítems o totales de pedidos.
 
 ### Entorno, persistencia simulada y limpieza
 
@@ -1765,7 +1782,7 @@ Winston registra `FILE_UPLOAD_COMPLETED` en info solo tras confirmar la asociaci
 Swagger en `/api/docs` documenta las cuatro operaciones con multipart, schemas
 `UserDocumentUpload`, `OrderReceiptUpload` y `UploadedFile`, y ejemplos de los diez
 errores de carga. También documenta la descarga binaria. El total actual es
-**19 operaciones y 30 schemas**.
+**25 operaciones y 36 schemas**.
 
 ```sh
 npm run test:regression
@@ -1876,8 +1893,8 @@ Las siguientes limitaciones no deben confundirse con funcionalidades implementad
   staging entre filesystems ni se usa express.static para publicar uploads.
 - Revisar vulnerabilidades de desarrollo y parches de la base Docker es trabajo
   de mantenimiento; cero avisos npm productivos no equivale a seguridad integral.
-- No hay PATCH de estados, CRUD de Deliveries, ítems/totales de pedidos ni
-  sincronización automática entre entregas y pedidos.
+- No hay autenticación, ítems/totales de pedidos ni PATCH propio de Order.
+  El estado operativo y su sincronización se gestionan mediante Shipments.
 
 La separación Service/Repository, constantes, transacciones de seed, errores
 centralizados, diagnósticos privados, Swagger, testing aislado y cargas/descargas
@@ -1899,8 +1916,8 @@ health actualizado; una imagen histórica no satisface su comprobación nueva.
 La Entrega Final · Etapa 3 incorpora **28 pruebas** en `integration-tests/`, sin
 nuevas dependencias ni modificaciones de código productivo. Son 8 comprobaciones
 de barreras y 20 casos de persistencia, HTTP, archivos, transacciones y contratos.
-El total es **656**: 227 + 401 + 28. No se afirma cobertura de creación/actualización
-de envíos ni tracking: esas funcionalidades quedan para la siguiente etapa.
+Ese hito conservó 656 pruebas. La Etapa 4 amplía integración a 46 casos y el total
+a 738, incluyendo creación/actualización de envíos, tracking y concurrencia reales.
 
 ### Requisitos y ejecución
 
@@ -2007,3 +2024,172 @@ el rechazo con un ejecutable Docker inexistente y que variables heredadas no cam
 el destino. La infraestructura de pruebas no utiliza Compose ni sustituye el
 verificador `docker-tests/verify.mjs` de la imagen productiva (17 comprobaciones
 separadas). Tampoco implementa todavía Docker Compose productivo o Dockerfile multi-stage.
+
+
+## Envíos y tracking · Entrega Final
+
+Un **envío** es un documento del modelo existente **Delivery**. La API pública
+lo representa como `/api/shipments`: no se crea un modelo Shipment ni una colección
+paralela. Delivery.orderId referencia Order y Delivery.courierId referencia un User
+COURIER; Order.userId sigue apuntando a un User cliente. Los comprobantes continúan
+asociados a Order y no se trasladan al envío.
+
+### Endpoints y representación pública
+
+| Método y ruta | Éxito | Contrato |
+| --- | --- | --- |
+| POST `/api/shipments` | 201 | Body estricto con `orderId` y `courierId`. |
+| GET `/api/shipments` | 200 | `{data, pagination}`, posiblemente vacío. |
+| GET `/api/shipments/:id` | 200 | Envío encontrado. |
+| PATCH `/api/shipments/:id` | 200 | Body no vacío, solo `status` y/o `courierId`. |
+| DELETE `/api/shipments/:id` | 204 | Sin cuerpo; eliminación física restringida. |
+| GET `/api/shipments/:id/tracking` | 200 | `{shipmentId, status, history}`. |
+
+La representación pública del envío incluye `_id`, `orderId`, `courierId`, `status`
+y `history`. No expone `__v` ni información personal. El listado utiliza lean,
+orden `_id` ascendente y las utilidades comunes: page=1, limit=10 por defecto,
+limit máximo 100 y skip máximo 10000. No hay populate ni consultas por cada fila.
+
+```json
+{
+  "_id": "507f1f77bcf86cd799439051",
+  "orderId": "507f1f77bcf86cd799439031",
+  "courierId": "507f1f77bcf86cd799439021",
+  "status": "assigned",
+  "history": [{"status":"assigned","occurredAt":"2026-01-01T12:00:00.000Z"}]
+}
+```
+
+### Reglas de creación y transiciones
+
+El pedido y repartidor deben existir. El pedido debe estar pending, referenciar un
+cliente USER y no tener otro envío; el repartidor debe tener rol COURIER. El cliente
+no puede elegir el estado inicial ni modificar historial, fechas, `_id`, `__v` u
+otros campos internos. Los IDs inválidos en el body producen SHIPMENT_INVALID_REQUEST;
+en la ruta, SHIPMENT_INVALID_ID. Un pedido inexistente reutiliza ORDER_NOT_FOUND.
+
+La creación inserta Delivery assigned, su evento inicial con fecha del servidor
+y cambia Order a in_progress dentro de la misma transacción.
+
+| Estado actual | Próximo permitido | Estado de Order |
+| --- | --- | --- |
+| assigned | in_transit | in_progress |
+| in_transit | delivered | delivered al confirmar la transición |
+| delivered | Ninguno | delivered |
+
+No se permiten saltos o retrocesos. Repetir **solo** el estado actual es idempotente
+y no agrega eventos, incluso delivered. Un envío delivered rechaza cualquier otra
+modificación, incluyendo enviar courierId aunque sea el mismo. Las transiciones
+están centralizadas y congeladas en DELIVERY_TRANSITIONS.
+
+Se permite reasignar únicamente desde assigned, a un COURIER existente. Combinar
+reasignación con transición a in_transit se acepta **atómicamente**. Una reasignación
+sin cambio de estado no agrega eventos. Cualquier referencia o estado asociado
+inconsistente se rechaza con 409; no hay reparación automática de datos históricos.
+
+### Eliminación, tracking y transacciones
+
+DELETE solo permite assigned, con pedido in_progress y referencias coherentes.
+En una transacción elimina Delivery y su historial embebido y restaura Order a
+pending. Conserva pedido, usuarios y comprobantes. Puede crearse un envío nuevo
+para el pedido después de confirmar la eliminación. In_transit y delivered no
+pueden eliminarse.
+
+Tracking usa el ID del envío, sin código adicional, y devuelve el historial
+cronológico disponible, con `status` y `occurredAt` por evento. Los registros
+anteriores, mocks y seed no reciben fechas ni eventos ficticios: si no hay historial,
+la API devuelve `[]`. Si un registro anterior es coherente, las transiciones futuras
+registran solo los eventos nuevos; no se reconstruye su pasado.
+
+Todas las escrituras coordinadas requieren **replica set o MongoDB con soporte
+transaccional**. No existe fallback standalone. Los repositories ejecutan MongoDB,
+el service coordina las reglas con la misma sesión y el controller solo responde
+éxitos. No se paralelizan operaciones dentro de una sesión. Las actualizaciones y
+eliminaciones usan condiciones de estado/revisión; las escrituras de Order también
+son condicionales. El driver puede reintentar transacciones y revalidar el estado.
+El índice único de orderId impide envíos duplicados concurrentes. Repetir transiciones
+no duplica tracking; un fallo revierte también los eventos y la sincronización.
+
+Los logs seguros SHIPMENT_CREATED, SHIPMENT_REASSIGNED, SHIPMENT_STATUS_CHANGED y
+SHIPMENT_DELETED se emiten solo después del commit. Los conflictos/fallos son
+registrados por el middleware global, sin duplicación en el service ni IDs/direcciones.
+Los errores mantienen `{success:false,error:{code,message}}`; consultar la tabla
+central para 400, 404, 409, 500 y 503. JSON inválido y payload mayor a 100 KB conservan
+sus errores globales 400 y 413.
+
+### Compatibilidad e índice sobre datos históricos
+
+Order conserva todos sus campos y su contrato POST, incluidos estados avanzados.
+Un Order in_progress/delivered sin envío no se incorpora automáticamente al flujo:
+se rechaza su creación de envío. No se modifica ni migra Atlas. Mocks y seed siguen
+produciendo una entrega por pedido, con estados coherentes y sin historial inventado;
+el seed conserva la transacción completa. Un seed delivered no permite cambios de
+negocio; uno assigned coherente puede continuar el flujo.
+
+Delivery incorpora `history` opcional y el índice único `delivery_order_unique`
+sobre `{orderId:1}`. **Antes de desplegar sobre una base existente**, hacer respaldo
+y revisar, en un entorno administrativo autorizado, si hay pedidos duplicados en
+Delivery (agrupación por orderId con cantidad mayor a uno), referencias faltantes,
+roles incorrectos o estados inconsistentes. No se incluyen scripts que eliminen
+registros. Cualquier corrección histórica necesita revisión y autorización aparte;
+no debe decidirse automáticamente qué entrega conservar.
+
+MongoDB rechazará crear el índice si hay duplicados o entradas incompatibles; las
+operaciones de escritura de Shipments esperan su inicialización y devolverán 503
+si no puede establecerse. Revisar los datos y permisos con autorización y reiniciar
+la aplicación tras la corrección. No desactivar la unicidad para permitir el flujo.
+No se ejecutó esa revisión ni migración contra bases externas durante esta etapa.
+
+### Ejemplos manuales
+
+Estos comandos **escriben datos**: utilizar únicamente una base ficticia propia,
+transaccional. Sustituir los IDs por un pedido pending de un USER y un COURIER existentes.
+Swagger muestra los contratos completos en `/api/docs/`, tag Shipments.
+
+PowerShell:
+
+```powershell
+$base = 'http://localhost:3000'
+$orderId = '507f1f77bcf86cd799439031'
+$courierId = '507f1f77bcf86cd799439021'
+$body = @{orderId=$orderId; courierId=$courierId} | ConvertTo-Json
+$shipment = Invoke-RestMethod "$base/api/shipments" -Method Post -ContentType 'application/json' -Body $body
+$shipmentId = $shipment._id
+curl.exe -i "$base/api/shipments?page=1&limit=10"
+curl.exe -i "$base/api/shipments/$shipmentId/tracking"
+Invoke-RestMethod "$base/api/shipments/$shipmentId" -Method Patch -ContentType 'application/json' -Body '{"status":"in_transit"}'
+Invoke-RestMethod "$base/api/shipments/$shipmentId" -Method Patch -ContentType 'application/json' -Body '{"status":"delivered"}'
+# DELETE solo sobre otro envío que todavía esté assigned:
+# curl.exe -i -X DELETE "$base/api/shipments/ID_DEL_ENVIO_ASSIGNED"
+```
+
+Linux/macOS:
+
+```sh
+base='http://localhost:3000'
+curl -i -X POST "$base/api/shipments" -H 'Content-Type: application/json' \
+  -d '{"orderId":"507f1f77bcf86cd799439031","courierId":"507f1f77bcf86cd799439021"}'
+# Sustituir por el _id devuelto:
+shipmentId='507f1f77bcf86cd799439051'
+curl -i "$base/api/shipments/$shipmentId"
+curl -i -X PATCH "$base/api/shipments/$shipmentId" -H 'Content-Type: application/json' -d '{"status":"in_transit"}'
+curl -i "$base/api/shipments/$shipmentId/tracking"
+# DELETE solo mientras siga assigned; después de in_transit responde 409.
+```
+
+### Verificación de esta etapa
+
+Se conservan las 656 pruebas anteriores y se agregan **82**: 5 de regresión,
+59 funcionales simuladas y 18 de integración real. Total: **738 (232 + 460 + 46)**.
+Las pruebas reales comprueban índices, referencias, ciclo completo, tracking,
+idempotencia, reasignación, carreras de creación/actualización/eliminación y
+rollback de creación, actualización y eliminación. Para cada rollback se observa
+una escritura MongoDB exitosa dentro de la transacción antes de provocar el fallo
+posterior, y se verifica la ausencia de efectos parciales. No se simula Mongoose.
+
+Se construye la imagen exclusiva `shipnow:final-stage4` con el Dockerfile existente.
+El verificador anterior conserva sus 17 comprobaciones con MongoDB standalone:
+verifica la imagen productiva y las funciones previas, **no las transacciones de
+envíos**. Estas se verifican con el replica set real de `test:integration`. No se
+implementa Compose ni Dockerfile multi-stage, ni se cambia la política de Winston.
+La API sigue sin autenticación: no exponerla públicamente ni usar datos personales reales.

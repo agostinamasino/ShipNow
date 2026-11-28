@@ -77,9 +77,9 @@ test('adaptador consulta readyState local sin abrir conexiones ni ejecutar queri
 });
 
 test('OpenAPI incorpora DATABASE_UNAVAILABLE 503 sin cambiar operaciones ni schemas', () => {
-  assert.equal(Object.values(document.paths).reduce((n, p) => n + Object.keys(p).length, 0), 19);
-  assert.equal(Object.keys(document.components.schemas).length, 30);
-  assert.equal(Object.keys(ERROR_CATALOG).length, 34);
+  assert.equal(Object.values(document.paths).reduce((n, p) => n + Object.keys(p).length, 0), 25);
+  assert.equal(Object.keys(document.components.schemas).length, 36);
+  assert.equal(Object.keys(ERROR_CATALOG).length, 48);
   assert.equal(ERROR_CATALOG.DATABASE_UNAVAILABLE.status, 503);
   assert.equal(document.paths['/health'].get.responses[503].$ref, '#/components/responses/DatabaseUnavailable');
   const example = document.components.responses.DatabaseUnavailable.content['application/json'].examples.DATABASE_UNAVAILABLE.value;

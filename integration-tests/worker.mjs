@@ -30,7 +30,7 @@ try {
   assert.equal(config.nodeEnv, 'test'); assert.equal(config.mongodbUri, context.uri);
   validateDockerTarget(context, JSON.parse((await command(context.docker, ['inspect', context.container])).stdout)[0]);
   mongoose = (await import('mongoose')).default;
-  await mongoose.connect(context.uri, { serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(context.uri, { serverSelectionTimeoutMS: 10000, monitorCommands: true });
   setRuntime({ context, config, mongoose });
   await verifyTarget(); // Antes de importar modelos que puedan crear colecciones o índices.
   const models = {};
@@ -45,7 +45,7 @@ try {
   setRuntime({ context, config, mongoose, models, app: createApp({ uploadRoot: context.uploadRoot }) });
   mocha = new Mocha({ timeout: 20000, reporter: 'spec', parallel: false });
   mocha.rootHooks({ beforeEach: async () => { if (cancelled) throw new Error('Integración cancelada.'); await resetData(); }, afterAll: async () => resetData() });
-  for (const file of ['safety.test.mjs', 'persistence.test.mjs']) mocha.addFile(fileURLToPath(new URL(file, import.meta.url)));
+  for (const file of ['safety.test.mjs', 'persistence.test.mjs', 'shipments.test.mjs']) mocha.addFile(fileURLToPath(new URL(file, import.meta.url)));
   await mocha.loadFilesAsync();
   const failures = await new Promise(resolve => mocha.run(resolve));
   assert.deepEqual(await Promise.all(protectedRoots.map(snapshot)), before, 'La suite alteró logs/ o uploads/ reales.');

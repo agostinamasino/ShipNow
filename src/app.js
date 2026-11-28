@@ -1,6 +1,7 @@
 import config from './config/index.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import express from 'express';
+import shipmentsRouter from './routes/shipments.routes.js';
 import productsRouter from './routes/products.routes.js';
 import usersRouter from './routes/users.routes.js';
 import ordersRouter from './routes/orders.routes.js';
@@ -21,6 +22,7 @@ export function createApp({ uploadRoot } = {}) {
   app.use('/api/products', productsRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/orders', ordersRouter);
+  app.use('/api/shipments', shipmentsRouter);
   if (config.nodeEnv !== 'production') app.use('/api/mocks', mocksRouter);
   app.use('/api', createFilesRouter({ root: uploadRoot }));
   if (config.nodeEnv === 'development') {

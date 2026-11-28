@@ -50,6 +50,35 @@ function mockResponse(properties) {
 }
 
 export default {
+  Shipment: {
+    type: 'object', additionalProperties: false,
+    required: ['_id', 'orderId', 'courierId', 'status', 'history'],
+    description: 'Representación pública de Delivery, sin __v. Historial disponible; no se fabrican eventos previos.',
+    properties: {
+      _id: { $ref: '#/components/schemas/ObjectId' }, ...deliveryProperties,
+      history: { type: 'array', items: { $ref: '#/components/schemas/ShipmentEvent' } },
+    },
+  },
+  ShipmentEvent: {
+    type: 'object', additionalProperties: false, required: ['status', 'occurredAt'],
+    properties: { status: { type: 'string', enum: Object.values(DELIVERY_STATUS) }, occurredAt: { type: 'string', format: 'date-time', description: 'Generada por el servidor.' } },
+  },
+  ShipmentCreate: {
+    type: 'object', additionalProperties: false, required: ['orderId', 'courierId'],
+    properties: { orderId: { $ref: '#/components/schemas/ObjectId' }, courierId: { $ref: '#/components/schemas/ObjectId' } },
+  },
+  ShipmentUpdate: {
+    type: 'object', additionalProperties: false, minProperties: 1,
+    properties: { status: { type: 'string', enum: Object.values(DELIVERY_STATUS) }, courierId: { $ref: '#/components/schemas/ObjectId' } },
+  },
+  ShipmentTracking: {
+    type: 'object', additionalProperties: false, required: ['shipmentId', 'status', 'history'],
+    properties: { shipmentId: { $ref: '#/components/schemas/ObjectId' }, status: { type: 'string', enum: Object.values(DELIVERY_STATUS) }, history: { type: 'array', items: { $ref: '#/components/schemas/ShipmentEvent' } } },
+  },
+  ShipmentsPage: {
+    type: 'object', required: ['data', 'pagination'], additionalProperties: false,
+    properties: { data: { type: 'array', items: { $ref: '#/components/schemas/Shipment' } }, pagination: { $ref: '#/components/schemas/Pagination' } },
+  },
   ...paginationSchemas,
   UserDocumentUpload: {
     type: 'object', required: ['file', 'documentType'], additionalProperties: false,
@@ -175,8 +204,8 @@ export default {
   },
   Delivery: {
     type: 'object', required: ['_id', ...Object.keys(deliveryProperties)],
-    description: 'Entrega persistida. orderId referencia a Order y courierId a un User repartidor. Se crea mediante el seed.',
-    properties: { ...persistedProperties, ...deliveryProperties },
+    description: 'Delivery persistido por seed o /api/shipments. Historial opcional: los registros anteriores y el seed no fabrican eventos previos.',
+    properties: { ...persistedProperties, ...deliveryProperties, history: { type: 'array', items: { $ref: '#/components/schemas/ShipmentEvent' } } },
   },
   MockUser: {
     type: 'object', required: ['_id', 'name', 'email', 'role'], additionalProperties: false,

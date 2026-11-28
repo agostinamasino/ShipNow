@@ -87,10 +87,13 @@ function visit(value, inspect) {
   for (const child of Object.values(value)) visit(child, inspect);
 }
 
-test('se documentan exactamente las diecinueve operaciones existentes con métodos y tags correctos', () => {
+test('se documentan exactamente las veinticinco operaciones existentes con métodos y tags correctos', () => {
   const operations = Object.entries(document.paths).flatMap(([path, methods]) =>
     Object.entries(methods).map(([method, operation]) => [method, path, operation.tags]));
   assert.deepEqual(operations, [
+    ['post', '/api/shipments', ['Shipments']], ['get', '/api/shipments', ['Shipments']],
+    ['get', '/api/shipments/{id}', ['Shipments']], ['patch', '/api/shipments/{id}', ['Shipments']],
+    ['delete', '/api/shipments/{id}', ['Shipments']], ['get', '/api/shipments/{id}/tracking', ['Shipments']],
     ['get', '/api/products', ['Products']], ['post', '/api/products', ['Products']],
     ['get', '/api/users', ['Users']], ['post', '/api/users', ['Users']],
     ['get', '/api/orders', ['Orders']], ['post', '/api/orders', ['Orders']],
@@ -119,7 +122,7 @@ test('se documentan exactamente las diecinueve operaciones existentes con métod
       assert.deepEqual(Object.keys(document.paths[path]), Object.keys(layer.route.methods));
     }
   }
-  assert.equal(new Set(operations.map(([method, path]) => document.paths[path][method].operationId)).size, 19);
+  assert.equal(new Set(operations.map(([method, path]) => document.paths[path][method].operationId)).size, 25);
   for (const [path, methods] of Object.entries(document.paths)) {
     for (const operation of Object.values(methods)) {
       for (const parameter of operation.parameters ?? []) {
@@ -141,9 +144,9 @@ test('se documentan exactamente las diecinueve operaciones existentes con métod
   }
 });
 
-test('los treinta schemas existen y todos los $ref del documento se resuelven', () => {
+test('los treinta y seis schemas existen y todos los $ref del documento se resuelven', () => {
   assert.deepEqual(Object.keys(document.components.schemas).sort(),
-    ['LoggerTestResponse', 'Pagination', 'ProductsPage', 'UsersPage', 'OrdersPage', 'UploadedFilesPage', 'ObjectId', 'ProductCreate', 'Product', 'UserCreate', 'User', 'ErrorResponse', 'HealthResponse',
+    ['Shipment', 'ShipmentEvent', 'ShipmentCreate', 'ShipmentUpdate', 'ShipmentTracking', 'ShipmentsPage', 'LoggerTestResponse', 'Pagination', 'ProductsPage', 'UsersPage', 'OrdersPage', 'UploadedFilesPage', 'ObjectId', 'ProductCreate', 'Product', 'UserCreate', 'User', 'ErrorResponse', 'HealthResponse',
       'Order', 'OrderCreate', 'Delivery', 'MockUser', 'MockCourier', 'MockOrder', 'MockDelivery',
       'MockUsersResponse', 'MockCouriersResponse', 'MockOrdersResponse', 'MockDeliveriesResponse',
       'SeedCounts', 'SeedRequest', 'SeedResponse', 'UploadedFile', 'UserDocumentUpload', 'OrderReceiptUpload'].sort());
@@ -266,7 +269,7 @@ test('los objetos mock tienen exactamente los campos reales sin __v y roles espe
     ['MockUser', User], ['MockCourier', User], ['MockOrder', Order], ['MockDelivery', Delivery],
   ]) {
     const properties = schemas[schemaName].properties;
-    assert.deepEqual(Object.keys(properties).sort(), Object.keys(Model.schema.paths).filter(field => field !== '__v').sort());
+    assert.deepEqual(Object.keys(properties).sort(), Object.keys(Model.schema.paths).filter(field => field !== '__v' && !(Model === Delivery && field === 'history')).sort());
     assert.equal(properties.__v, undefined);
     assert.equal(schemas[schemaName].additionalProperties, false);
   }

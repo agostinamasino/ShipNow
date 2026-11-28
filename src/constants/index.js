@@ -44,3 +44,10 @@ export const UPLOAD_POLICY = Object.freeze({
   fieldName: 'file',
   files: 1, fields: 1, parts: 2, fieldSize: 64, fieldNameSize: 64,
 });
+
+// Transiciones operativas: sin retrocesos ni saltos.
+export const DELIVERY_TRANSITIONS = Object.freeze({
+  [DELIVERY_STATUS.ASSIGNED]: Object.freeze([DELIVERY_STATUS.IN_TRANSIT]),
+  [DELIVERY_STATUS.IN_TRANSIT]: Object.freeze([DELIVERY_STATUS.DELIVERED]),
+  [DELIVERY_STATUS.DELIVERED]: Object.freeze([]),
+});

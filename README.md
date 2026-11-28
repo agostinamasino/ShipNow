@@ -4,10 +4,10 @@ API académica de logística para Backend 3, con Node.js >=22.21.0, Express 5,
 MongoDB/Mongoose y ES Modules. Utiliza Multer, Winston, Swagger/OpenAPI y testing
 con node:test, Mocha, Chai y Supertest.
 
-Estado actual, Entrega Final · Etapa 2: **628 pruebas locales** (227 de regresión y 401
-funcionales), **17 verificaciones Docker reales** (16 anteriores y una nueva de desconexión/reconexión),
-**19 operaciones HTTP** y **30 schemas OpenAPI**. La auditoría final modifica
-solo documentación y no repite ni sustituye la integración Docker aprobada.
+Estado actual, Entrega Final · Etapa 3: **656 pruebas automatizadas**: 227 de regresión,
+401 funcionales simuladas y 28 de integración con MongoDB real. Se conservan las
+**17 verificaciones Docker independientes**, **19 operaciones HTTP**, **30 schemas OpenAPI**
+y **34 códigos de error**. No se incorporan endpoints ni reglas nuevas de envíos.
 ## Índice
 
 - [Descripción del proyecto](#shipnow)
@@ -24,15 +24,16 @@ solo documentación y no repite ni sustituye la integración Docker aprobada.
 - [Logging y diagnósticos privados](#logging-y-monitoreo-básico)
 - [Carga de archivos](#módulo-7--documentos-y-comprobantes) y [descarga controlada](#descarga-controlada)
 - [Swagger/OpenAPI](#módulo-5--documentación-interactiva-con-swaggeropenapi)
-- [Pruebas automatizadas](#módulo-6--testing-funcional)
+- [Pruebas automatizadas](#módulo-6--testing-funcional) y [MongoDB independiente](#integración-real-con-mongodb-independiente)
 - [Archivos que no deben subirse a Git](#archivos-privados-y-generados-que-no-deben-subirse-a-git)
 - [Docker](#docker--construcción-ejecución-y-verificación) y [verificador independiente](#integración-docker-separada-de-npm-test)
 - [Auditoría y limitaciones](#auditoría-final-y-limitaciones-del-alcance)
 
 ## Inicio rápido para el evaluador
 
-Requiere **Node >=22.21.0** y npm (verificado con **11.6.2**). Para las pruebas
-locales no se necesita MongoDB, Atlas, Docker ni un archivo `.env`:
+Requiere **Node >=22.21.0**, npm (verificado con **11.6.2**) y **Docker activo con
+contenedores Linux** para `npm test` completo. No requiere Atlas, un `.env` ni una
+base externa configurada manualmente: el ejecutor crea su propio MongoDB temporal.
 
 ```sh
 git clone https://github.com/agostinamasino/ShipNow.git
@@ -43,8 +44,10 @@ npm ci --include=dev
 npm test
 ```
 
-Resultado verificado: **628 pruebas automatizadas** (227 de regresión y 401
-funcionales). Mocha, Chai y Supertest se instalan como devDependencies; no usar
+Resultado verificado: **656 pruebas automatizadas** (227 + 401 + 28), sin fallos.
+Sin Docker, ejecutar `npm run test:regression` y `npm run test:functional` para las
+628 pruebas anteriores; eso no constituye una ejecución completa con persistencia real.
+Mocha, Chai y Supertest se instalan como devDependencies; no usar
 una instalación exclusivamente productiva para ejecutar estas suites.
 
 Para ejecutar la API **con persistencia real**, copiar `.env.example` a `.env`
@@ -290,7 +293,7 @@ curl.exe -i 'http://localhost:3000/api/mocks/users?qty=1'
 
 En Linux/macOS: `NODE_ENV=production LOG_LEVEL=info npm start`; usar `curl` en
 lugar de `curl.exe` y Ctrl+C para SIGINT o `kill -TERM <pid>` para SIGTERM.
-Verificación de esta etapa: 628 pruebas (227 de regresión y 401 funcionales):
+Verificación histórica de Entrega Final · Etapa 2: 628 pruebas (227 de regresión y 401 funcionales):
 604 anteriores conservadas y 24 nuevas (15 de regresión y 9 funcionales). Se comprueban arranque/cierre con recursos simulados y
 procesos aislados; no se accede a Atlas ni se ejecuta seed real.
 
@@ -565,8 +568,9 @@ La imagen instala 126 paquetes productivos; esa instalación informó **0
 vulnerabilidades**. No se realizó un escaneo de vulnerabilidades del sistema
 operativo de la imagen ni se actualizaron dependencias. Mocha, Chai y Supertest
 son intencionalmente ausentes: la suite local sigue ejecutándose con
-`npm ci --include=dev` y conserva sus **628 pruebas**. `npm test` no depende de
-Docker; esta integración real es adicional y permanece separada.
+`npm ci --include=dev`. Las 628 pruebas anteriores se conservan; `npm test` ahora
+incluye otras 28 con MongoDB Docker real. Este verificador de la imagen productiva
+sigue siendo adicional e independiente de la suite completa.
 
 ## Instalación desde un clon limpio (PowerShell)
 
@@ -589,8 +593,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 Editar localmente `.env` con `PORT`, `MONGODB_URI` y `NODE_ENV=development`,
 siguiendo el ejemplo anterior. No compartir credenciales ni subir ese archivo.
 Para ejecutar la API con persistencia se necesita una instancia MongoDB propia;
-las pruebas utilizan persistencia simulada y directorios temporales, sin Atlas
-ni la base real. Su preparación establece `NODE_ENV=test` antes de importar la API.
+regresión y funcionales utilizan persistencia simulada; integración crea MongoDB
+Docker propio y directorios temporales. Ninguna suite utiliza Atlas ni la base
+principal. Cada preparación establece `NODE_ENV=test` antes de importar la API.
 
 ```powershell
 npm run test:regression
@@ -845,7 +850,7 @@ lecturas completas de archivos, consultas por cada registro ni logs por document
 
 La cobertura de paginación está en `test/pagination.test.js` y
 `tests/pagination/pagination.test.js`; verifica contenido, metadata, validación,
-consultas acotadas y aislamiento. Forma parte de las 628 pruebas actuales.
+consultas acotadas y aislamiento. Forma parte de las 628 pruebas anteriores, conservadas en la suite actual.
 
 ## Constantes y compatibilidad de estados
 
@@ -883,7 +888,7 @@ No se ejecuta una migración ni se modifican documentos previos. Un estado hist�
 fuera de los booleanos y strings admitidos requiere revisión manual; no se corrige
 silenciosamente (GET responde 500). Los roles históricos tampoco se migran.
 
-`npm test` incluye pruebas de configuración y pruebas sin base de datos para
+`npm test` incluye, dentro de regresión, pruebas de configuración y sin base de datos para
 la inmutabilidad de constantes, estados heredados, enums de modelos y validación
 del service. Las pruebas automatizadas no modifican Atlas ni el `.env` real.
 
@@ -1317,7 +1322,7 @@ JS
 npm test
 ```
 
-`npm test` carga `test-support/setup.js` antes de importar la aplicación y fija
+La regresión y las funcionales simuladas cargan `test-support/setup.js` y fijan
 un entorno de prueba aislado. Usá ese script también al seleccionar pruebas con
 `node --import ./test-support/setup.js --test --test-name-pattern 'logger' test/*.test.js`.
 Para Mocha se usa `npm run test:functional -- --grep 'Logger'`. La suite comprueba la ausencia de
@@ -1326,8 +1331,8 @@ archivos nuevos en la carpeta real `logs/` y cierra los transportes de pruebas.
 Las pruebas de persistencia escriben JSON real en carpetas temporales. Las de
 rotación generan más de 10 MB y simulan el reloj para verificar cambios de fecha
 y la eliminación de archivos con más de 14 días, usando el transporte real.
-Las carpetas temporales se eliminan al finalizar. Las pruebas HTTP simulan
-MongoDB y el transporte del endpoint de demostración para cubrir los tres
+Las carpetas temporales se eliminan al finalizar. Las pruebas HTTP de estas dos
+suites simulan MongoDB y el transporte del endpoint de demostración para cubrir los tres
 entornos sin escribir archivos en el repositorio.
 
 ## Módulo 5 · Documentación interactiva con Swagger/OpenAPI
@@ -1491,19 +1496,20 @@ La revisión manual coteja los prefijos de montaje en `app.js`, las descripcione
 y las reglas entre campos con controllers, services y repository. Las pruebas de
 schemas verifican las restricciones utilizadas por ShipNow; no reemplazan un
 validador general de toda la especificación OpenAPI. Las pruebas de documentación
-no envían solicitudes de seed y la suite existente usa MongoDB simulado, sin Atlas
+no envían solicitudes de seed; regresión y funcionales usan MongoDB simulado, sin Atlas
 ni archivos nuevos en la carpeta real `logs/`.
 
 ## Módulo 6 · Testing funcional
 
-Esta sección describe la suite actual, ampliada en los Módulos 7 y 8: **628
-pruebas**, divididas en 227 de regresión y 401 funcionales. La integración Docker
-es independiente y contiene 17 verificaciones reales aprobadas.
+La suite completa tiene **656 pruebas**: 227 de regresión, 401 funcionales
+simuladas y 28 de integración real. El verificador de la imagen productiva
+continúa separado, con 17 verificaciones reales aprobadas en la etapa anterior.
 
 La suite nueva usa **Mocha**, **Chai** y **Supertest**, instalados como
 `devDependencies`. Mocha ejecuta y organiza las pruebas, Chai verifica resultados
 y Supertest envía solicitudes HTTP a la aplicación exportada por `src/app.js`.
-No hay que ejecutar `npm start` ni disponer de MongoDB para correr las suites.
+No hay que ejecutar `npm start`. Regresión y funcionales no requieren MongoDB;
+integración lo crea automáticamente y requiere Docker.
 Instalá también las dependencias de desarrollo: desde un checkout con lockfile,
 `npm ci --include=dev` prepara el entorno en PowerShell y Linux/macOS. No usar `--omit=dev`
 para ejecutar estas pruebas.
@@ -1515,8 +1521,9 @@ para ejecutar estas pruebas.
 | `test/` | 227 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
 | `tests/` | 401 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/` y `environment/`. |
 | `tests/support/` | Helpers de expectativas, reemplazos, invariantes del dominio y barreras de aislamiento. |
-| `test-support/setup.js` | Preparación del entorno antes de importar la aplicación en ambas suites. |
+| `test-support/setup.js` | Preparación del entorno de regresión y funcionales simuladas; no se carga en integración. |
 | `.mocharc.json` | Carga la preparación y los hooks globales; descubre únicamente `tests/**/*.test.js`. |
+| `integration-tests/` | 28 pruebas Mocha/Chai/Supertest reales, con ejecutor Docker, worker y barreras propios. No usa `.mocharc.json` ni los stubs de `tests/`. |
 
 La separación es de ejecutores y organización: la regresión también contiene
 pruebas HTTP, mientras que la suite nueva utiliza Supertest de forma sistemática.
@@ -1527,15 +1534,17 @@ Estos comandos funcionan desde la raíz en ambos sistemas operativos:
 ```sh
 npm run test:regression
 npm run test:functional
+npm run test:integration
 npm test
 npm test
 ```
 
-`npm test` ejecuta primero la regresión y, si pasa, la suite funcional, en procesos
-separados. Node descubre exclusivamente `test/*.test.js` y Mocha exclusivamente
-`tests/**/*.test.js`: no ejecutan los mismos archivos dos veces. Las dos llamadas
-completas deben terminar sin limpieza manual. El resultado actual es **628
-pruebas aprobadas: 227 de regresión y 401 funcionales**.
+`npm test` encadena regresión, funcionales simuladas e integración real en procesos
+separados; cualquier fallo impide informar éxito. Node descubre `test/*.test.js`,
+Mocha simulado `tests/**/*.test.js` y el worker real carga explícitamente los dos
+archivos `integration-tests/*.test.mjs`. No se duplican archivos ni se debilitan
+los guards existentes. Las dos ejecuciones completas dieron **656 aprobadas y cero
+fallos**, sin limpieza manual entre ellas.
 
 Para seleccionar casos de Mocha, por ejemplo Orders:
 
@@ -1603,14 +1612,13 @@ al finalizar. La suite de Users no depende del número de inicializaciones del
 índice de email, cuya promesa se cachea; los escenarios anteriores de regresión
 mantienen el aislamiento de procesos de Node.
 
-El seed se prueba por HTTP, pero sus inserciones, sesión y transacción se simulan
-en memoria. Se verifica la coordinación y el rollback del doble, **no la persistencia
-real ni la atomicidad de una transacción MongoDB real**. Las suites no ejecutan un
-seed real ni necesitan Atlas. Una prueba de integración con MongoDB requeriría
-otra etapa y una base aislada con soporte transaccional, nunca la base principal.
+En las suites simuladas, el seed verifica coordinación y rollback del doble,
+sin demostrar atomicidad MongoDB. La nueva integración ejecuta un seed real solo
+en su base Docker exclusiva y comprueba además un rollback real por índice único
+duplicado, con escrituras previas observadas dentro de la transacción. Nunca usa Atlas.
 
 `.gitignore` mantiene excluidos `.env`, `node_modules/` y `logs/`. Antes de entregar,
-revisá los cambios con `git status --short`, ejecutá ambas suites y repetí `npm test`.
+revisá los cambios con `git status --short`, ejecutá las tres suites y repetí `npm test`.
 El repositorio debe incluir los archivos nuevos de Orders, pruebas y OpenAPI al
 registrar manualmente los cambios; los comandos de testing no hacen commits ni pushes.
 
@@ -1762,6 +1770,7 @@ errores de carga. También documenta la descarga binaria. El total actual es
 ```sh
 npm run test:regression
 npm run test:functional
+npm run test:integration
 npm test
 npm test
 ```
@@ -1769,7 +1778,8 @@ npm test
 Las pruebas de uploads están en `tests/uploads/`: 28 de infraestructura, 43 de endpoints y 25 de descarga. Usan archivos reales únicamente en carpetas temporales aisladas,
 restauradas y eliminadas por hooks; Mongoose se simula. No requieren Atlas ni una
 base real y no demuestran por sí solas persistencia MongoDB real o atomicidad. La integración
-Docker separada sí verificó persistencia real y reemplazo de la API. Las pruebas de
+Docker separada verificó persistencia y reemplazo de la API; `integration-tests/`
+comprueba ahora metadatos reales y bytes descargados para User y Order. Las pruebas de
 documentación verifican también los contratos y `/api/docs` sin conexión.
 
 Las verificaciones de instalación limpia de la Etapa 2 se realizaron con
@@ -1882,3 +1892,118 @@ y agrega 24 pruebas y una verificación Docker de desconexión/reconexión: tota
 34 códigos de error. Se construye una imagen de etapa independiente; shipnow:m8
 permanece intacta. El verificador actual requiere una imagen construida con el
 health actualizado; una imagen histórica no satisface su comprobación nueva.
+
+
+## Integración real con MongoDB independiente
+
+La Entrega Final · Etapa 3 incorpora **28 pruebas** en `integration-tests/`, sin
+nuevas dependencias ni modificaciones de código productivo. Son 8 comprobaciones
+de barreras y 20 casos de persistencia, HTTP, archivos, transacciones y contratos.
+El total es **656**: 227 + 401 + 28. No se afirma cobertura de creación/actualización
+de envíos ni tracking: esas funcionalidades quedan para la siguiente etapa.
+
+### Requisitos y ejecución
+
+Desde un clon limpio: `npm ci --include=dev`. Iniciar Docker Desktop con motor
+Linux (en Linux, el daemon Docker) y comprobar `docker info`. No hace falta Atlas,
+configurar una URI ni ejecutar manualmente MongoDB o la API. Los comandos son
+iguales en PowerShell y Linux/macOS:
+
+```sh
+# Sin Docker: solo las suites anteriores, con persistencia simulada.
+npm run test:regression
+npm run test:functional
+
+# MongoDB real administrado automáticamente.
+npm run test:integration
+
+# Las tres suites, en ese orden. Repetible sin limpieza manual.
+npm test
+npm test
+```
+
+Docker debe poder descargar la imagen la primera vez; luego se reutiliza la caché.
+El ejecutor busca Docker en PATH y en las ubicaciones usuales de Docker Desktop
+para Windows. Si se instaló en otra ubicación:
+
+```powershell
+npm run test:integration -- --docker 'C:\ruta\Docker\docker.exe'
+```
+
+Si Docker no está instalado, no está iniciado, tiene problemas de permisos o usa
+contenedores Windows, la suite **falla con código no cero** y un mensaje accionable.
+Iniciar Docker Desktop, seleccionar contenedores Linux y comprobar acceso con
+`docker info`; luego repetir. En Linux, revisar permisos del usuario sobre el daemon.
+No se omiten pruebas ni se informa éxito parcial como ejecución completa. Un fallo
+al descargar requiere revisar conectividad al registro; no sustituir por una URI externa.
+
+### Recursos, replica set y barreras
+
+`integration-tests/run.mjs` usa APIs estándar de Node y argumentos separados con
+`shell:false`. Crea una red y un contenedor con nombres/etiquetas exclusivos, publica
+un puerto dinámico **solo en 127.0.0.1** e inicializa un replica set de un miembro.
+Se utiliza la imagen oficial fijada:
+
+```text
+mongo:8.0@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+```
+
+Versión efectiva comprobada: **MongoDB 8.0.38**. La base se llama
+`shipnow_it_<identificador aleatorio>` y el replica set `rs_<identificador>`.
+Se espera PRIMARY con plazo acotado antes de conectar Mongoose. El timeout global
+es 300 segundos; cada espera de disponibilidad tiene 45 segundos y cada caso 20.
+`directConnection=true` se limita a esta conexión de prueba desde el host: el miembro
+anuncia su nombre interno Docker y el driver debe usar el puerto local publicado.
+Esto conserva soporte transaccional; no es una configuración productiva de alta disponibilidad.
+
+El worker fuerza NODE_ENV=test y genera la URI a partir del contenedor. Ignora la
+MONGODB_URI heredada, no toma credenciales de `.env` y verifica la configuración
+efectiva antes de importar modelos. Antes de limpiar datos comprueba base, host,
+puerto, ID/etiqueta/red del contenedor, nombre del replica set, miembro anunciado
+y PRIMARY. Las pruebas rechazan configuraciones externas sin conectarse a ellas.
+El manifiesto y uploadRoot están en una carpeta temporal propia; Winston permanece
+silencioso y no escribe logs reales. No se guardan binarios en MongoDB.
+
+### Aislamiento y cobertura real
+
+`worker.mjs` ejecuta Mocha programáticamente sin cargar `.mocharc.json`; los guards
+de las suites anteriores siguen intactos. Sus hooks verifican el destino y limpian
+las cinco colecciones antes de cada caso, **sin eliminar índices**. Inicializa los
+modelos y el índice único de email. No utiliza stubs Mongoose ni datos precargados.
+
+- Products: POST, documento real/defaults, paginación y rechazo sin inserción.
+- Users: persistencia, listado, roles USER/ADMIN/COURIER y duplicado por HTTP e índice real.
+- Orders: referencias, defaults, consulta individual/listado, usuario inexistente,
+  roles incompatibles, IDs inválidos y pedido inexistente.
+- Archivos: documento User y comprobante Order, metadatos/fecha reales, asociación,
+  paginación, aislamiento por propietario, descarga idéntica y limpieza tras rechazo.
+- Transacciones: seed confirmado y consultado por IDs; rollback provocado por un
+  duplicado real después de insertar Product y Order en la misma sesión. Se verifica
+  que las escrituras existieron dentro de la transacción y ninguna quedó fuera.
+- Health y Swagger: contratos accesibles; Logger sigue ausente en test.
+
+El seed de esta suite solo se ejecuta tras validar la identidad de su base exclusiva.
+No hay seed contra bases externas. Los tests no importan `server.js`; Supertest
+administra sus servidores temporales y el worker desconecta Mongoose al terminar.
+
+### Limpieza y diagnóstico de fallos
+
+Un `finally` elimina únicamente contenedor, volúmenes anónimos y red etiquetados
+por esa ejecución, además de su carpeta temporal. Las imágenes quedan en caché;
+no se eliminan `shipnow:m8` ni `shipnow:final-stage2`, ni se usa prune. SIGINT,
+SIGTERM y timeout solicitan cancelación y limpieza; si un recurso no puede retirarse,
+se informa su etiqueta y el resultado es fallido. Un cierre forzado del sistema o
+del motor Docker puede impedir la limpieza: revisar solo los recursos indicados,
+no ejecutar limpiezas globales.
+
+Para comprobar el camino de fallo después de alcanzar PRIMARY:
+
+```sh
+npm run test:integration -- --fail-after-ready
+```
+
+Es deliberadamente fallido (código 1), pero elimina sus recursos. También se comprobó
+el rechazo con un ejecutable Docker inexistente y que variables heredadas no cambian
+el destino. La infraestructura de pruebas no utiliza Compose ni sustituye el
+verificador `docker-tests/verify.mjs` de la imagen productiva (17 comprobaciones
+separadas). Tampoco implementa todavía Docker Compose productivo o Dockerfile multi-stage.

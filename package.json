@@ -6,9 +6,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "npm run test:regression && npm run test:functional",
+    "test": "npm run test:regression && npm run test:functional && npm run test:integration",
     "test:regression": "node --import ./test-support/setup.js --test test/*.test.js",
-    "test:functional": "mocha"
+    "test:functional": "mocha",
+    "test:integration": "node integration-tests/run.mjs"
   },
   "keywords": [],
   "author": "",

@@ -1,4 +1,5 @@
 import config from './config/index.js';
+import { createHealthRouter } from './routes/health.routes.js';
 import express from 'express';
 import productsRouter from './routes/products.routes.js';
 import usersRouter from './routes/users.routes.js';
@@ -26,9 +27,7 @@ export function createApp({ uploadRoot } = {}) {
     app.use('/api/logger-test', loggerRouter);
   }
 
-  app.get('/health', (req, res) => {
-    res.json({ status: 'ok', environment: config.nodeEnv, uptime: process.uptime(), timestamp: new Date().toISOString() });
-  });
+  app.use('/health', createHealthRouter());
 
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapi, {
     swaggerOptions: { validatorUrl: null },

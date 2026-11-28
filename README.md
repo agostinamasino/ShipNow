@@ -4,8 +4,8 @@ API académica de logística para Backend 3, con Node.js >=22.21.0, Express 5,
 MongoDB/Mongoose y ES Modules. Utiliza Multer, Winston, Swagger/OpenAPI y testing
 con node:test, Mocha, Chai y Supertest.
 
-Estado de entrega del Módulo 8: **604 pruebas locales** (212 de regresión y 392
-funcionales), **16 verificaciones Docker reales** aprobadas en la Etapa 5,
+Estado actual, Entrega Final · Etapa 2: **628 pruebas locales** (227 de regresión y 401
+funcionales), **17 verificaciones Docker reales** (16 anteriores y una nueva de desconexión/reconexión),
 **19 operaciones HTTP** y **30 schemas OpenAPI**. La auditoría final modifica
 solo documentación y no repite ni sustituye la integración Docker aprobada.
 ## Índice
@@ -25,6 +25,7 @@ solo documentación y no repite ni sustituye la integración Docker aprobada.
 - [Carga de archivos](#módulo-7--documentos-y-comprobantes) y [descarga controlada](#descarga-controlada)
 - [Swagger/OpenAPI](#módulo-5--documentación-interactiva-con-swaggeropenapi)
 - [Pruebas automatizadas](#módulo-6--testing-funcional)
+- [Archivos que no deben subirse a Git](#archivos-privados-y-generados-que-no-deben-subirse-a-git)
 - [Docker](#docker--construcción-ejecución-y-verificación) y [verificador independiente](#integración-docker-separada-de-npm-test)
 - [Auditoría y limitaciones](#auditoría-final-y-limitaciones-del-alcance)
 
@@ -42,7 +43,7 @@ npm ci --include=dev
 npm test
 ```
 
-Resultado verificado: **604 pruebas automatizadas** (212 de regresión y 392
+Resultado verificado: **628 pruebas automatizadas** (227 de regresión y 401
 funcionales). Mocha, Chai y Supertest se instalan como devDependencies; no usar
 una instalación exclusivamente productiva para ejecutar estas suites.
 
@@ -57,7 +58,7 @@ disponibilidad parcial. Abrir `http://localhost:3000/health` y
 Para Docker: `docker build -t shipnow:m8 .` y seguir el
 [ejemplo completo con MongoDB aislado](#ejemplo-docker-completo-con-mongodb-local-aislado).
 Incluye red, variables externas, volúmenes y espera de health antes de consultar
-Swagger. Después, `node docker-tests/verify.mjs` ejecuta **16 verificaciones reales**
+Swagger. Después, `node docker-tests/verify.mjs` ejecuta **17 verificaciones reales**
 independientes de `npm test`. El catálogo contiene **19 operaciones y 30 schemas**.
 Las instrucciones detalladas conservan alternativas PowerShell y Linux/macOS.
 
@@ -124,6 +125,7 @@ src/
   errors/                # Catálogo, AppError y traducción de errores de archivos
   middlewares/           # Errores, 404, HTTP logging y recepción multipart
   docs/                  # Schemas, respuestas, paginación y paths OpenAPI
+  infrastructure/        # Adaptador local del estado de conexión MongoDB
   utils/                 # Paginación, almacenamiento y ciclo de vida del servidor
 test/                    # Regresión con node:test
 tests/                   # Funcionales con Mocha, Chai y Supertest
@@ -209,7 +211,7 @@ Los diagnósticos privados no se envían al cliente.
 | Operación | development | test | production |
 | --- | --- | --- | --- |
 | Endpoints principales, archivos y paginación | Sí | Sí | Sí |
-| `/health` y Swagger con sus recursos | Sí | Sí | Sí |
+| `/health` y Swagger con sus recursos | Sí | Sí | Sí; health puede responder 503 |
 | Cuatro GET `/api/mocks/*` | Sí | Sí | No: 404 |
 | POST `/api/mocks/seed` | Sí | Sí | No: 404 |
 | GET `/api/logger-test` | Sí | No: 404 | No: 404 |
@@ -221,7 +223,8 @@ generación de datos o escrituras de seed en producción. Swagger permanece
 habilitado para consultar los contratos, con advertencias de disponibilidad;
 esto no incorpora autenticación ni cambia los contratos de persistencia.
 
-`GET /health` devuelve HTTP 200 con cuatro campos y sin consultar MongoDB:
+`GET /health` no ejecuta consultas MongoDB. En development y test devuelve HTTP
+200 sin exigir conexión; en production lo hace solo con readyState igual a 1:
 
 ```json
 {
@@ -234,9 +237,24 @@ esto no incorpora autenticación ni cambia los contratos de persistencia.
 
 `uptime` proviene de `process.uptime()` (segundos, puede incluir decimales);
 `timestamp` es la fecha actual ISO 8601 UTC. Comprueba que el proceso HTTP está
-operativo, sin hostname, rutas, URI, credenciales ni stacks. No es un monitor
-permanente de MongoDB: una desconexión posterior no cambia este health. En
-production la disponibilidad inicial de MongoDB se exige durante el arranque.
+operativo, sin hostname, rutas, URI, credenciales ni stacks. En production lee
+`mongoose.connection.readyState` mediante un adaptador de infraestructura. Los
+estados 0, 2, 3 o cualquier otro distinto de 1 devuelven HTTP 503 mediante AppError:
+
+```json
+{"success":false,"error":{"code":"DATABASE_UNAVAILABLE","message":"La base de datos no está disponible temporalmente."}}
+```
+
+No se termina el proceso por una caída posterior al arranque. Cuando Mongoose
+detecta la reconexión y vuelve al estado 1, health recupera 200 automáticamente.
+La detección del driver puede retrasarse respecto de la caída física. readyState
+no es una consulta activa ni garantiza permisos, capacidad de escritura o todas
+las operaciones de la base. El arranque productivo sigue exigiendo conexión inicial.
+El middleware registra warning una vez por episodio observado de indisponibilidad;
+los sondeos siguientes no repiten diagnóstico ni stack. Una respuesta conectada
+restablece ese control. El resumen HTTP mantiene su comportamiento habitual.
+La implementación sigue Router → Controller → Service → adaptador de infraestructura,
+sin repository ficticio, conexiones automáticas ni puertos al importar app.js.
 
 SIGINT (Ctrl+C) y SIGTERM inician un cierre único: se deja de aceptar tráfico,
 se esperan las solicitudes activas, se cierra MongoDB y se finalizan/cierran los
@@ -272,14 +290,29 @@ curl.exe -i 'http://localhost:3000/api/mocks/users?qty=1'
 
 En Linux/macOS: `NODE_ENV=production LOG_LEVEL=info npm start`; usar `curl` en
 lugar de `curl.exe` y Ctrl+C para SIGINT o `kill -TERM <pid>` para SIGTERM.
-Verificación de esta etapa: 604 pruebas (212 de regresión y 392 funcionales),
-incluidas 39 nuevas. Se comprueban arranque/cierre con recursos simulados y
+Verificación de esta etapa: 628 pruebas (227 de regresión y 401 funcionales):
+604 anteriores conservadas y 24 nuevas (15 de regresión y 9 funcionales). Se comprueban arranque/cierre con recursos simulados y
 procesos aislados; no se accede a Atlas ni se ejecuta seed real.
 
 La sección siguiente reúne la configuración Docker verificada en la Etapa 5
 y revisada para la entrega del Módulo 8.
 
 ## Docker — construcción, ejecución y verificación
+
+### Archivos privados y generados que no deben subirse a Git
+
+- `node_modules/`.
+- `.env` real y variantes privadas: `.env.local`, `.env.production`,
+  `.env.development`, `.env.test` y equivalentes en subdirectorios.
+- `/logs/` y archivos de logging generados.
+- `/uploads/` locales, incluidos temporales y documentos personales.
+- `/coverage/`, `/.nyc_output/`.
+- `/tmp/`, `/temp/`, archivos .tmp, .temp, .pid y diagnósticos generados.
+
+`.env.example` sigue permitido y rastreado, sin credenciales. Las reglas de
+uploads, logs, coverage y temporales de directorio están ancladas a la raíz para
+no ocultar código como `tests/uploads/`. `.dockerignore` protege el contexto de
+construcción además de estas reglas de Git; no son mecanismos intercambiables.
 
 Requiere Docker con motor de contenedores Linux; en Windows se verificó Docker
 Desktop con WSL 2, Docker 29.9.3 y arquitectura amd64. Para ejecutar la API en
@@ -294,7 +327,7 @@ docker build -t shipnow:m8 .
 
 El Dockerfile usa `node:22-bookworm-slim`, fijada al digest
 `sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee`.
-La construcción verificada utiliza Node **22.23.5** (compatible con >=22.21.0),
+La construcción de referencia del Módulo 8 utiliza Node **22.23.5** (compatible con >=22.21.0),
 npm 10.9.9 y produce una imagen de **377435530 bytes**, aproximadamente 360 MiB.
 El digest fija la base utilizada; una actualización futura requiere revisión y
 reconstrucción. Estos datos describen esta construcción y no son benchmarks.
@@ -358,7 +391,8 @@ Para cambiar el puerto, por ejemplo a 3107 dentro del contenedor, usar
 `--env PORT=3107 --publish 127.0.0.1:3000:3107`. Se verificó esta combinación real.
 El HEALTHCHECK usa Node nativo y el PORT efectivo, cada 15 segundos, con timeout
 de 5 segundos, período inicial de 10 segundos y 3 reintentos. Consulta `/health`;
-no comprueba continuamente MongoDB. No se instaló curl en la imagen.
+reconoce el 503 y marca unhealthy tras sus fallos consecutivos; vuelve a healthy
+al recuperar 200. No instala curl ni hace una consulta de base por sondeo.
 
 El arranque productivo espera MongoDB; una configuración crítica ausente o la
 conexión inicial fallida impiden escuchar y producen salida no cero. Health,
@@ -485,6 +519,9 @@ node docker-tests/verify.mjs --image shipnow:evaluacion
 # Compatible con el argumento anterior de ruta al ejecutable:
 node docker-tests/verify.mjs 'C:\ruta\Docker\docker.exe' --image shipnow:evaluacion
 node docker-tests/verify.mjs --help
+# Entrega Final Etapa 2, sin reemplazar la imagen histórica shipnow:m8:
+docker build -t shipnow:final-stage2 .
+node docker-tests/verify.mjs --image shipnow:final-stage2
 ```
 
 La opción `--image` se admite una sola vez. Por defecto se conserva `shipnow:m8`.
@@ -498,6 +535,8 @@ Los comandos de build y del verificador son iguales en Linux/macOS.
 
 Si Docker no está en el PATH de la terminal, el script admite su ruta como
 segundo argumento, por ejemplo el ejecutable de la instalación Docker Desktop.
+La integración tiene un plazo global de 300 segundos y esperas acotadas para la
+detección del driver y los tres sondeos Docker (intervalo de 15 segundos).
 El verificador no lee `.env`, no usa Atlas ni la base `shipnow`, y rechaza nombres
 de recursos ocupados. Crea la red `shipnow-m8-test`, MongoDB oficial `mongo:8.0`,
 base `shipnow_m8_test`, API productiva, dos contenedores de arranque inválido y
@@ -505,12 +544,14 @@ volúmenes `shipnow-m8-test-uploads`/`shipnow-m8-test-logs`. MongoDB no publica
 puertos; la API publica solo localhost (3000 si está libre). Todos los recursos
 se etiquetan y la limpieza comprueba su pertenencia antes de eliminarlos.
 
-La ejecución aprobó **16 verificaciones reales**: imagen sin archivos privados
+El verificador conserva las 16 comprobaciones previas y agrega una de caída/recuperación: **17 verificaciones reales**: imagen sin archivos privados
 ni herramientas de desarrollo, health/HEALTHCHECK, Swagger completo, paginación,
 seis restricciones internas, persistencia de Products/Users/Orders, carga y
 descarga PDF con bytes exactos, rechazo 415 y staging limpio, logs persistidos,
 reemplazo de API conservando archivos/metadatos/logs y fallos de arranque. Se
-comprobó conexión inicial antes de escuchar y cierre con código 0. El evento
+comprueba conexión inicial antes de escuchar, cierre con código 0, health 503 y
+Docker unhealthy durante la caída; tras reiniciar solo MongoDB se recuperan
+health 200 y Docker healthy, sin reiniciar la API. El evento
 `DOCKER_PERSISTENCE_PROBE` se genera con Winston dentro del contenedor para
 verificar el volumen, sin habilitar logger-test en producción.
 
@@ -524,7 +565,7 @@ La imagen instala 126 paquetes productivos; esa instalación informó **0
 vulnerabilidades**. No se realizó un escaneo de vulnerabilidades del sistema
 operativo de la imagen ni se actualizaron dependencias. Mocha, Chai y Supertest
 son intencionalmente ausentes: la suite local sigue ejecutándose con
-`npm ci --include=dev` y conserva sus **604 pruebas**. `npm test` no depende de
+`npm ci --include=dev` y conserva sus **628 pruebas**. `npm test` no depende de
 Docker; esta integración real es adicional y permanece separada.
 
 ## Instalación desde un clon limpio (PowerShell)
@@ -782,9 +823,16 @@ las búsquedas por su prefijo. Esta etapa no ejecuta migraciones ni elimina
 índices en Atlas. Un índice anterior ya instalado puede seguir existiendo hasta
 una revisión administrativa; no se usa `syncIndexes()` automáticamente.
 
-Products mantiene `lean()` y normaliza solo los estados de la página. Users y
-Orders conservan la hidratación Mongoose para evitar cambios adicionales en
-campos, defaults o serialización. El orden por `_id` es estable con datos sin
+Products mantiene `lean()` y normaliza solo los estados de la página. Los
+listados de Users, Orders y UploadedFiles ahora también usan `lean()`. No se cambia
+indiscriminadamente la lectura individual ni las escrituras que usan documentos.
+Los services preservan explícitamente los defaults de lectura anteriores cuando
+un campo está ausente (`undefined`): role=user, status=pending, priority=normal y
+uploadedAt con fecha de lectura. Se conserva null, ObjectId, _id, __v y fechas
+existentes. No se hidratan de nuevo las páginas ni se modifican documentos.
+Un uploadedAt histórico ausente recibía ya una fecha al hidratar: se conserva esa
+compatibilidad, pero **no representa la fecha real de carga** ni repara el dato.
+Los datos históricos inválidos y cualquier migración requieren revisión aparte. El orden por `_id` es estable con datos sin
 cambios, pero las inserciones/eliminaciones entre solicitudes pueden desplazar
 resultados. `skip` sigue teniendo costo creciente: el tope de 10000 es una
 medida preventiva, no un benchmark. El conteo exacto también tiene costo; las
@@ -797,7 +845,7 @@ lecturas completas de archivos, consultas por cada registro ni logs por document
 
 La cobertura de paginación está en `test/pagination.test.js` y
 `tests/pagination/pagination.test.js`; verifica contenido, metadata, validación,
-consultas acotadas y aislamiento. Forma parte de las 604 pruebas actuales.
+consultas acotadas y aislamiento. Forma parte de las 628 pruebas actuales.
 
 ## Constantes y compatibilidad de estados
 
@@ -996,6 +1044,7 @@ incluyen `error.details.fields` con nombres de campos permitidos.
 
 | Código | HTTP | Situación |
 | --- | --- | --- |
+| `DATABASE_UNAVAILABLE` | 503 | Health en production con readyState distinto de 1; recuperación automática al reconectar. |
 | `INVALID_PAGINATION` | 400 | page/limit inválidos o desplazamiento mayor a 10000 en los cinco listados paginados. |
 | `INVALID_JSON` | 400 | El parser rechaza el cuerpo como JSON. |
 | `PAYLOAD_TOO_LARGE` | 413 | El cuerpo JSON supera el límite de 100 KB de `express.json()`. |
@@ -1339,6 +1388,7 @@ curl -i "$base/api/mocks/deliveries?qty=1"
 ### Alcance documentado
 
 La especificación contiene **19 operaciones** y **30 schemas reutilizables**.
+Health documenta 200 y 503 DATABASE_UNAVAILABLE, sus diferencias por entorno y recuperación.
 
 | Tag | Operaciones o representación |
 | --- | --- |
@@ -1421,7 +1471,7 @@ este HTTP 400 de mocks.
 
 Las validaciones de Products, Users y Orders pueden incluir `error.details.fields` con
 nombres de campos permitidos. Los ejemplos se construyen a partir del catálogo
-de 33 códigos. Si varios códigos usan el mismo status, aparecen como ejemplos
+de 34 códigos. Si varios códigos usan el mismo status, aparecen como ejemplos
 de una única respuesta OpenAPI, sin sobrescribirse.
 
 Ejecutá la regresión con estos comandos, válidos en ambos sistemas.
@@ -1446,9 +1496,9 @@ ni archivos nuevos en la carpeta real `logs/`.
 
 ## Módulo 6 · Testing funcional
 
-Esta sección describe la suite actual, ampliada en los Módulos 7 y 8: **604
-pruebas**, divididas en 212 de regresión y 392 funcionales. La integración Docker
-es independiente y contiene 16 verificaciones reales aprobadas.
+Esta sección describe la suite actual, ampliada en los Módulos 7 y 8: **628
+pruebas**, divididas en 227 de regresión y 401 funcionales. La integración Docker
+es independiente y contiene 17 verificaciones reales aprobadas.
 
 La suite nueva usa **Mocha**, **Chai** y **Supertest**, instalados como
 `devDependencies`. Mocha ejecuta y organiza las pruebas, Chai verifica resultados
@@ -1462,8 +1512,8 @@ para ejecutar estas pruebas.
 
 | Ubicación | Ejecutor y alcance |
 | --- | --- |
-| `test/` | 212 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
-| `tests/` | 392 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/` y `environment/`. |
+| `test/` | 227 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
+| `tests/` | 401 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/` y `environment/`. |
 | `tests/support/` | Helpers de expectativas, reemplazos, invariantes del dominio y barreras de aislamiento. |
 | `test-support/setup.js` | Preparación del entorno antes de importar la aplicación en ambas suites. |
 | `.mocharc.json` | Carga la preparación y los hooks globales; descubre únicamente `tests/**/*.test.js`. |
@@ -1484,8 +1534,8 @@ npm test
 `npm test` ejecuta primero la regresión y, si pasa, la suite funcional, en procesos
 separados. Node descubre exclusivamente `test/*.test.js` y Mocha exclusivamente
 `tests/**/*.test.js`: no ejecutan los mismos archivos dos veces. Las dos llamadas
-completas deben terminar sin limpieza manual. El resultado actual es **604
-pruebas aprobadas: 212 de regresión y 392 funcionales**.
+completas deben terminar sin limpieza manual. El resultado actual es **628
+pruebas aprobadas: 227 de regresión y 401 funcionales**.
 
 Para seleccionar casos de Mocha, por ejemplo Orders:
 
@@ -1508,7 +1558,7 @@ npm run test:functional -- --grep 'Orders por HTTP'
 | Errores globales | 400 JSON inválido, 404, 413 y 500 sin datos internos. |
 | Archivos | Carga, metadatos, descarga PDF/JPEG/PNG, bytes, aislamiento, limpieza, fallos y cancelaciones. |
 | Paginación | Cinco listados, defaults, páginas, límites, parámetros inválidos, filtros y conteos. |
-| Entornos | Política development/test/production, health sin consultas y rutas internas deshabilitadas. |
+| Entornos | Política development/test/production, health sin consultas activas, readiness productiva y rutas internas deshabilitadas. |
 
 Las respuestas de error se comparan con el catálogo real, incluyendo
 `details.fields` solo cuando corresponde. Para Orders se comprueba que un ID
@@ -1796,7 +1846,7 @@ Los avisos de [glob](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) y
 Mocha: son tres paquetes marcados y **dos avisos de seguridad subyacentes**.
 Estas herramientas no están instaladas en la imagen productiva. En la simulación
 se probó una solución experimental con glob 14.0.6 y minimatch 11.0.9, con cero
-avisos y 604 pruebas aprobadas, pero exige versiones transitivas mayores fuera de
+avisos y 604 pruebas aprobadas en esa simulación, pero exige versiones transitivas mayores fuera de
 los rangos declarados por Mocha. **No se incorporan overrides**: se preservan
 package.json y el lockfile y se recomienda esperar una actualización compatible
 de Mocha. No se aplican cambios mayores automáticos ni `npm audit fix --force`.
@@ -1806,7 +1856,7 @@ Las siguientes limitaciones no deben confundirse con funcionalidades implementad
 
 - API académica sin autenticación ni autorización: no exponerla públicamente ni
   cargar documentación personal real. No existe JWT ni permisos por identidad.
-- Health comprueba el proceso HTTP, no la disponibilidad continua de MongoDB.
+- Health en production considera el estado local del driver; no valida activamente todas las capacidades de MongoDB.
 - Offset limitado a 10000, conteo exacto con costo y sin snapshot entre consultas.
   Cursor, caché y escalado horizontal son mejoras opcionales, sin benchmarks aquí.
 - Archivos locales y MongoDB no forman una transacción conjunta. Se requiere
@@ -1826,8 +1876,9 @@ de infraestructura donde se necesita aislamiento; extenderla a todo el dominio
 es opcional y no exige una refactorización para esta entrega.
 
 La entrega se realiza en [agostinamasino/ShipNow](https://github.com/agostinamasino/ShipNow).
-Los resultados distinguen **604 pruebas locales** de **16 verificaciones Docker
-reales**. En la Etapa 9 se vuelven a verificar las 16 comprobaciones con la imagen
-predeterminada y con una etiqueta alternativa. Los únicos archivos modificados,
-README y verificador independiente, están fuera del contexto productivo
-permitido por `.dockerignore`; no cambian la API ni requieren reconstruirla.
+La Entrega Final Etapa 2 conserva las 604 pruebas y 16 verificaciones anteriores,
+y agrega 24 pruebas y una verificación Docker de desconexión/reconexión: total
+628 pruebas locales y 17 verificaciones Docker. Hay 19 operaciones, 30 schemas y
+34 códigos de error. Se construye una imagen de etapa independiente; shipnow:m8
+permanece intacta. El verificador actual requiere una imagen construida con el
+health actualizado; una imagen histórica no satisface su comprobación nueva.

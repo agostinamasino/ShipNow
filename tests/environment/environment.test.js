@@ -29,7 +29,8 @@ describe('Política por entorno con HTTP y persistencia simulada', () => {
         Model.findById = () => ({ select: async () => ({ _id: '507f1f77bcf86cd799439011' }), then(resolve, reject) { return Promise.resolve({ _id: '507f1f77bcf86cd799439011' }).then(resolve, reject); } });
       }
       const signals = ['SIGINT', 'SIGTERM'].map(signal => process.listenerCount(signal));
-      const { default: app } = await import('./src/app.js');
+      if (process.env.NODE_ENV === 'production') Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, get: () => 1 });
+          const { default: app } = await import('./src/app.js');
       const importedSignals = ['SIGINT', 'SIGTERM'].map(signal => process.listenerCount(signal));
       try {
         const before = reads;

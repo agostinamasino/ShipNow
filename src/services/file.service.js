@@ -62,7 +62,10 @@ export async function getFiles(owner, query) {
   const options = parsePagination(query);
   const { data: files, total } = await fileRepository.findByOwner(owner, options);
   logger.debug(`FILES_LISTED entity=${owner.ownerModel} count=${files.length}`);
-  return paginated(files, total, options);
+  // Compatibilidad con el default de hidratación anterior; no persiste ni infiere
+  // la fecha real de una carga histórica cuyo uploadedAt no fue guardado.
+  const data = files.map(file => ({ ...file, uploadedAt: file.uploadedAt === undefined ? new Date() : file.uploadedAt }));
+  return paginated(data, total, options);
 }
 
 export async function getDownload(storage, id) {

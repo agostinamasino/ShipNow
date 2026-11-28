@@ -43,7 +43,7 @@ for (const [Model, repository, owner] of [
   const options = parsePagination({ page: '2', limit: '4' });
   const result = owner ? await repository.findByOwner(owner, options) : await repository.findAll(options);
   assert.deepEqual(result, { data: rows, total: 23 });
-  assert.deepEqual(events, [['sort', { _id: 1 }], ['skip', 4], ['limit', 4], ...(Model === Product ? [['lean']] : []), ['execute']]);
+  assert.deepEqual(events, [['sort', { _id: 1 }], ['skip', 4], ['limit', 4], ['lean'], ['execute']]);
   assert.deepEqual(find.mock.calls[0].arguments, [owner ?? {}]);
   assert.deepEqual(count.mock.calls[0].arguments, [owner ?? {}]);
   assert.equal(find.mock.callCount(), 1);

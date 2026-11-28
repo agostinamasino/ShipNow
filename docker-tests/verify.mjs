@@ -42,7 +42,7 @@ const created = { containers: new Set(), volumes: new Set(), network: false };
 const results = [];
 // Un plazo global referenciado también mantiene vivo Node mientras fetch espera I/O.
 const overall = new AbortController();
-const deadline = setTimeout(() => overall.abort(new Error('La integración excedió 120 segundos.')), 120000);
+const deadline = setTimeout(() => overall.abort(new Error('La integración excedió 300 segundos.')), 300000);
 let temporary, origin, hostPort;
 function command(args, { allowFailure = false, timeout = 60000 } = {}) {
   const result = spawnSync(executable, args, { shell: false, encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024 });
@@ -150,15 +150,16 @@ try {
       assert.equal((await response.json()).error.code, 'ROUTE_NOT_FOUND');
     }
   });
-  let user, file;
+  let user, product, order, file;
   const bytes = Buffer.from('%PDF-1.7\nShipNow Docker fictitious fixture\n');
   await check('persistencia real de User, Product y Order', async () => {
     user = await create('/api/users', { name: 'Usuario ficticio Docker', email: 'docker.test@example.com' });
-    await create('/api/products', { name: 'Caja ficticia Docker', price: 1500, stock: 20 });
-    await create('/api/orders', { userId: user._id, destinationAddress: 'Dirección ficticia de prueba' });
-    for (const resource of ['products', 'users', 'orders']) {
+    product = await create('/api/products', { name: 'Caja ficticia Docker', price: 1500, stock: 20 });
+    order = await create('/api/orders', { userId: user._id, destinationAddress: 'Dirección ficticia de prueba' });
+    for (const [resource, expected] of [['products', product], ['users', user], ['orders', order]]) {
       const body = await (await request('/api/' + resource + '?page=1&limit=1', 200)).json();
       assert.equal(body.data.length, 1); assert.deepEqual(body.pagination, { page: 1, limit: 1, total: 1, totalPages: 1 });
+      assert.deepEqual(body.data[0], expected);
     }
     const counts = JSON.parse(docker('exec', names.mongo, 'mongosh', '--quiet', '--eval', "const t=db.getSiblingDB('shipnow_m8_test'); print(JSON.stringify({users:t.users.countDocuments(),products:t.products.countDocuments(),orders:t.orders.countDocuments()}));"));
     assert.deepEqual(counts, { users: 1, products: 1, orders: 1 });
@@ -169,6 +170,7 @@ try {
     assert.equal(file.ownerId, user._id); assert.equal(file.ownerModel, 'User');
     const listed = await (await request(`/api/users/${user._id}/documents`, 200)).json();
     assert.equal(listed.pagination.total, 1); assert.equal(listed.data[0]._id, file._id);
+    assert.deepEqual(listed.data[0], file);
     const response = await request(`/api/files/${file._id}/download`, 200);
     assert.equal(response.headers.get('content-type'), 'application/pdf');
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -200,6 +202,35 @@ try {
     const response = await request(`/api/files/${file._id}/download`, 200);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes); assert.ok(logsContainMarker());
     const body = await (await request(`/api/users/${user._id}/documents`, 200)).json(); assert.equal(body.pagination.total, 1);
+  });
+  await check('health 200 → 503/unhealthy → 200/healthy sin reiniciar la API', async () => {
+    const before = inspect(names.api);
+    assert.ok(ownedContainer(names.mongo));
+    const outageStart = Date.now();
+    docker('stop', '--timeout', '15', names.mongo);
+    await waitFor(async () => {
+      const response = await fetch(origin + '/health', { signal: AbortSignal.timeout(3000) });
+      const body = await response.json();
+      if (response.status !== 503) return false;
+      assert.deepEqual(body, { success: false, error: { code: 'DATABASE_UNAVAILABLE', message: 'La base de datos no está disponible temporalmente.' } });
+      return true;
+    }, 40000);
+    const detectedAfterMs = Date.now() - outageStart;
+    await waitFor(() => inspect(names.api).State.Health.Status === 'unhealthy', 75000);
+    assert.equal(inspect(names.api).State.Running, true);
+    console.log(JSON.stringify({ phase: 'disconnected', status: 503, detectedAfterMs, dockerHealth: 'unhealthy', apiRunning: true }));
+    docker('start', names.mongo);
+    await waitFor(async () => {
+      const response = await fetch(origin + '/health', { signal: AbortSignal.timeout(3000) });
+      const body = await response.json(); return response.status === 200 && body.status === 'ok';
+    }, 60000);
+    await waitFor(() => inspect(names.api).State.Health.Status === 'healthy', 45000);
+    const after = inspect(names.api);
+    assert.equal(after.Id, before.Id); assert.equal(after.State.StartedAt, before.State.StartedAt);
+    assert.equal((await (await request('/api/users', 200)).json()).pagination.total, 1);
+    const response = await request(`/api/files/${file._id}/download`, 200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    console.log(JSON.stringify({ phase: 'reconnected', status: 200, dockerHealth: 'healthy', sameApiProcess: true }));
   });
   await check('configuración crítica ausente: salida no cero', async () => {
     docker('create', '--name', names.missing, '--label', label, '--network', names.network, image); created.containers.add(names.missing);

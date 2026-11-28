@@ -17,7 +17,7 @@ function ensureEmailIndex() {
 export async function findAll({ skip, limit }) {
   const filter = {};
   const [data, total] = await Promise.all([
-    User.find(filter).sort({ _id: 1 }).skip(skip).limit(limit),
+    User.find(filter).sort({ _id: 1 }).skip(skip).limit(limit).lean(),
     User.countDocuments(filter),
   ]);
   return { data, total };

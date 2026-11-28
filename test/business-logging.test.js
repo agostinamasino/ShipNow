@@ -66,7 +66,7 @@ test('Users registra creación y listado una vez sin incluir el correo ni el nom
   t.mock.method(User.prototype, 'save', async () => doc);
   mockList(t.mock.method.bind(t.mock), User, async () => [doc]);
   assert.equal(await users.createUser(doc), doc);
-  assert.deepEqual(await users.getUsers(), pageOf([doc]));
+  assert.deepEqual(await users.getUsers(), pageOf([{ ...doc, role: 'user' }]));
   assert.deepEqual(events, [
     { level: 'info', args: ['USER_CREATED'] },
     { level: 'debug', args: ['USERS_LISTED count=1'] },

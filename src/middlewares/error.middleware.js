@@ -17,8 +17,11 @@ export function errorMiddleware(err, req, res, next) {
 
   const severity = entry.status === 500 ? 'error' : 'warning';
   const event = `HTTP_ERROR code=${entry.code} status=${entry.status}`;
-  if (severity === 'error') logger.error(event, diagnosticMetadata(err));
-  else logger.warning(event);
+  const repeatedHealthFailure = err instanceof AppError && err.code === 'DATABASE_UNAVAILABLE' && err.suppressLog === true;
+  if (!repeatedHealthFailure) {
+    if (severity === 'error') logger.error(event, diagnosticMetadata(err));
+    else logger.warning(event);
+  }
 
   const error = { code: entry.code, message: entry.message };
   if (err instanceof AppError && err.details && entry.code !== 'INTERNAL_ERROR') {

@@ -19,6 +19,7 @@ function errorResponse(codes) {
 }
 
 export default {
+  DatabaseUnavailable: errorResponse(['DATABASE_UNAVAILABLE']),
   ListBadRequest: errorResponse(['INVALID_PAGINATION', 'INVALID_JSON']),
   InvalidJson: errorResponse(['INVALID_JSON']),
   PayloadTooLarge: errorResponse(['PAYLOAD_TOO_LARGE']),

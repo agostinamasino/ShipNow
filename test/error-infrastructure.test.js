@@ -33,6 +33,7 @@ async function assertHttpError(response, code, details) {
 
 test('el catálogo congela el diccionario y cada definición pública', () => {
   const statuses = {
+    DATABASE_UNAVAILABLE: 503,
     INVALID_PAGINATION: 400,
     INVALID_JSON: 400, PAYLOAD_TOO_LARGE: 413, ROUTE_NOT_FOUND: 404, PRODUCT_VALIDATION_FAILED: 400,
     PRODUCT_INVALID_STATUS: 400, USER_VALIDATION_FAILED: 400, USER_INVALID_ROLE: 400,

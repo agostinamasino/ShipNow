@@ -4,7 +4,7 @@ import User from '../models/User.js';
 export async function findAll({ skip, limit }) {
   const filter = {};
   const [data, total] = await Promise.all([
-    Order.find(filter).sort({ _id: 1 }).skip(skip).limit(limit),
+    Order.find(filter).sort({ _id: 1 }).skip(skip).limit(limit).lean(),
     Order.countDocuments(filter),
   ]);
   return { data, total };

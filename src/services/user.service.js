@@ -8,7 +8,8 @@ export async function getUsers(query) {
   const options = parsePagination(query);
   const { data: users, total } = await userRepository.findAll(options);
   logger.debug(`USERS_LISTED count=${users.length}`);
-  return paginated(users, total, options);
+  const data = users.map(user => ({ ...user, role: user.role === undefined ? USER_ROLES.USER : user.role }));
+  return paginated(data, total, options);
 }
 
 export async function createUser(data) {

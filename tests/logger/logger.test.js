@@ -26,14 +26,16 @@ describe('Logger por HTTP en procesos aislados', () => {
           log[level] = message => events.push({ level, message });
         }
         winston.createLogger = () => log;
-        mongoose.connect = () => { throw new Error('Conexión prohibida'); };
+        let connectionAttempts = 0;
+        mongoose.connect = () => { connectionAttempts++; throw new Error('Conexión prohibida'); };
         mongoose.Connection.prototype.openUri = mongoose.connect;
         try {
+          if (process.env.NODE_ENV === 'production') Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, get: () => 1 });
           const { default: app } = await import('./src/app.js');
           const response = await request(app).get('/api/logger-test');
           const health = await request(app).get('/health');
           console.log(JSON.stringify({ status: response.status, body: response.body, health: health.body,
-            demo: events.filter(event => event.message.startsWith('LOGGER_DEMO_')), connected: mongoose.connection.readyState }));
+            demo: events.filter(event => event.message.startsWith('LOGGER_DEMO_')), connected: mongoose.connection.readyState, connectionAttempts }));
         } finally { for (const stream of streams) stream.destroy(); }
       `;
       const result = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
@@ -44,7 +46,8 @@ describe('Logger por HTTP en procesos aislados', () => {
       expect(result.error).to.equal(undefined);
       expect(result.status, result.stderr).to.equal(0);
       const output = JSON.parse(result.stdout);
-      expect(output.connected).to.equal(0);
+      expect(output.connected).to.equal(nodeEnv === 'production' ? 1 : 0);
+      expect(output.connectionAttempts).to.equal(0);
       assertHealth(output.health, nodeEnv);
       if (nodeEnv === 'development') {
         expect(output.status).to.equal(200);

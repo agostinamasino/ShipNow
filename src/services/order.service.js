@@ -10,7 +10,11 @@ function isObjectId(value) {
 export async function getOrders(query) {
   const options = parsePagination(query);
   const { data, total } = await orderRepository.findAll(options);
-  return paginated(data, total, options);
+  const result = data.map(order => ({ ...order,
+    status: order.status === undefined ? ORDER_STATUS.PENDING : order.status,
+    priority: order.priority === undefined ? ORDER_PRIORITY.NORMAL : order.priority,
+  }));
+  return paginated(result, total, options);
 }
 
 export async function getOrderById(id) {

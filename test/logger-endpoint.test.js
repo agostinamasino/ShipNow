@@ -37,6 +37,7 @@ for (const nodeEnv of ['development', 'production', 'test']) {
         return server;
       };
       try {
+        if (process.env.NODE_ENV === 'production') Object.defineProperty(mongoose.connection, 'readyState', { configurable: true, get: () => 1 });
         const { lifecycle } = await import('./src/server.js');
         await lifecycle.ready;
         if (!server.listening) await once(server, 'listening');

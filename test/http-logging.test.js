@@ -190,7 +190,7 @@ for (const scenario of ['connected', 'disconnected', 'listen-failed']) {
     });
     assert.equal(result.status, 0, result.stderr);
     const expected = scenario === 'listen-failed'
-      ? [{ level: 'fatal', args: ['SERVER_LISTEN_FAILED'] }]
+      ? [{ level: 'fatal', args: ['SERVER_LISTEN_FAILED'] }, ...['SERVER_SHUTDOWN_STARTED', 'MONGODB_DISCONNECTED', 'SERVER_STOPPED'].map(message => ({ level: 'info', args: [message] }))]
       : [{ level: 'info', args: ['SERVER_LISTENING'] }, {
         level: scenario === 'connected' ? 'info' : 'error',
         args: [scenario === 'connected' ? 'MONGODB_CONNECTED' : 'MONGODB_CONNECTION_FAILED'],

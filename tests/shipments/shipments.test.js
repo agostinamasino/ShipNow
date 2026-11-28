@@ -5,7 +5,11 @@ import app from '../../src/app.js';
 import Delivery from '../../src/models/Delivery.js';
 import Order from '../../src/models/Order.js';
 import User from '../../src/models/User.js';
-import logger from '../../src/config/logger.js';
+import logger, { createAppLogger } from '../../src/config/logger.js';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { finished } from 'node:stream/promises';
 import { stubs, expectError, secret } from '../support/helpers.js';
 import { DELIVERY_STATUS as DS, ORDER_STATUS as OS, USER_ROLES as ROLES } from '../../src/constants/index.js';
 
@@ -141,4 +145,30 @@ describe('Shipments por HTTP y capas reales con persistencia simulada', () => {
   it('traduce índice histórico incompatible a 503', async () => { fault.index = true; expectError(await create(), 'SHIPMENT_UNAVAILABLE'); });
   it('traduce MongoDB desconectado a 503', async () => { doubles.replace(mongoose.connection, 'readyState', 0); expectError(await create(), 'SHIPMENT_UNAVAILABLE'); });
   it('traduce conflicto transaccional agotado a 409', async () => { fault.transaction = { code: 112 }; expectError(await create(), 'SHIPMENT_CONFLICT'); });
+  it('persiste eventos de negocio después del commit y excluye éxitos del rollback en combined', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'shipnow-business-logs-'));
+    const persisted = createAppLogger({ nodeEnv: 'production', logLevel: 'debug', logDirectory: directory });
+    try {
+      for (const level of ['info', 'warning', 'error']) doubles.replace(logger, level, (...args) => persisted[level](...args));
+      const c = (await create()).body, next = { _id: oid(), role: ROLES.COURIER }; people.set(next._id, next);
+      await patch(c._id, { courierId: next._id }); await patch(c._id, { status: DS.IN_TRANSIT });
+      fault.order = true; expectError(await patch(c._id, { status: DS.DELIVERED }), 'INTERNAL_ERROR');
+      fault.order = false; await patch(c._id, { status: DS.DELIVERED });
+      order = { ...order, _id: oid(), status: OS.PENDING }; orders.set(order._id, order);
+      const second = (await create()).body; await api().delete(`/api/shipments/${second._id}`).expect(204);
+      const done = finished(persisted, { readable: false }); persisted.end(); await done; persisted.close();
+      const rows = (await readFile(path.join(directory, 'combined.log'), 'utf8')).trim().split(/\r?\n/).map(JSON.parse);
+      expect(rows.filter(r => r.message.startsWith('SHIPMENT_')).map(r => r.message)).to.deep.equal([
+        'SHIPMENT_CREATED', 'SHIPMENT_REASSIGNED', 'SHIPMENT_STATUS_CHANGED', 'SHIPMENT_STATUS_CHANGED', 'SHIPMENT_CREATED', 'SHIPMENT_DELETED',
+      ]);
+      expect(rows.filter(r => r.level === 'error')).to.have.length(1);
+      expect(JSON.stringify(rows)).not.to.include(secret);
+      expect(JSON.stringify(rows)).not.to.include(owner._id);
+    } finally {
+      if (!persisted.writableFinished) { const done = finished(persisted, { readable: false }); persisted.end(); await done; }
+      persisted.close(); expect(path.dirname(directory)).to.equal(path.resolve(tmpdir()));
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
 });

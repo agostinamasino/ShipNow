@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import logger from '../config/logger.js';
 
-const routePrefixes = ['/api/products', '/api/users', '/api/orders', '/api/files', '/api/mocks', '/api/logger-test'];
+const routePrefixes = ['/health', '/api/shipments', '/api/products', '/api/users', '/api/orders', '/api/files', '/api/mocks', '/api/logger-test'];
 const httpMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE'];
 
 function routeTemplate(req, prefix) {
@@ -21,6 +21,8 @@ export function httpLogger(req, res, next) {
   const path = typeof req.path === 'string' ? req.path.toLowerCase() : '';
   const prefix = routePrefixes.find(prefix => path === prefix || path.startsWith(prefix + '/')) ?? '';
   res.once('finish', () => {
+    // Health ya registra cambios de disponibilidad; omitir cada sondeo periódico.
+    if (prefix === '/health' && req.route?.path === '/') return;
     const method = httpMethods.includes(req.method) ? req.method : 'OTHER';
     const durationMs = (performance.now() - startedAt).toFixed(2);
     logger.http(`HTTP_REQUEST method=${method} route=${routeTemplate(req, prefix)} status=${res.statusCode} durationMs=${durationMs}`);

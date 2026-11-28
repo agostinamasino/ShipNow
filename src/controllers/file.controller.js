@@ -44,6 +44,9 @@ export function createFileController(storage) {
           next(new AppError('FILE_STORAGE_FAILED', { cause }));
         }
       });
+      res.once('finish', () => {
+        if (res.statusCode === 200 && stream.readableEnded) logger.info('FILE_DOWNLOAD_COMPLETED');
+      });
       stream.pipe(res);
     },
   };

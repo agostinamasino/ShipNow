@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import winston from 'winston';
-import DailyRotateFile from 'winston-daily-rotate-file';
+import path from 'node:path';
+import { ActiveLogTransport } from './active-log-transport.js';
 import config from './index.js';
 import { privateDiagnostic } from './error-diagnostic.js';
 import { LOG_LEVELS, DEFAULT_LOG_LEVELS } from './log-levels.js';
@@ -57,31 +58,41 @@ export function createAppLogger({ nodeEnv = config.nodeEnv, logLevel = nodeEnv =
     process.stderr.write('ShipNow: no se pudo escribir en un transporte de logging.\n');
   }
 
-  const consoleOutput = consoleTransport ?? new winston.transports.Console();
-  consoleOutput.level = logLevel;
-  consoleOutput.format = nodeEnv === 'development'
-    ? winston.format.combine(
-      winston.format.colorize({ colors }),
-      winston.format.printf(info => `${info.timestamp} ${info.level} ${info.message}${info.diagnostic ? '\n' + JSON.stringify(info.diagnostic, null, 2) : ''}`),
-    )
-    : winston.format.json();
-  const transports = [consoleOutput];
+  const transports = [];
+  // Una inyección de prueba nunca habilita consola en production.
+  if (nodeEnv === 'development' || (nodeEnv === 'test' && consoleTransport)) {
+    const output = consoleTransport ?? new winston.transports.Console();
+    output.level = logLevel;
+    output.format = nodeEnv === 'development'
+      ? winston.format.combine(
+        winston.format.colorize({ colors }),
+        winston.format.printf(info => `${info.timestamp} ${info.level} ${info.message}${info.diagnostic ? '\n' + JSON.stringify(info.diagnostic, null, 2) : ''}`),
+      ) : winston.format.json();
+    transports.push(output);
+  }
 
-  // En test solo se habilita el archivo si se proporciona una carpeta aislada.
+  // En test solo se habilitan archivos en una carpeta explícitamente aislada.
   if (nodeEnv !== 'test' || logDirectory !== undefined) {
-    try {
-      transports.push(new DailyRotateFile({
-        dirname: logDirectory ?? defaultLogDirectory,
-        filename: 'errors-%DATE%.log',
-        datePattern: 'YYYY-MM-DD',
-        maxSize: '10m',
-        maxFiles: '14d',
-        level: 'error',
-        format: winston.format.combine(importantOnly(), winston.format.json()),
-      }));
-    } catch {
-      transportFailure();
+    const directory = logDirectory ?? defaultLogDirectory;
+    for (const [name, level] of [['error', 'error'], ['combined', logLevel]]) {
+      try {
+        transports.push(new ActiveLogTransport({
+          dirname: directory,
+          filename: name === 'error' ? 'errors-%DATE%.log' : 'combined-%DATE%.log',
+          activeName: `${name}.log`,
+          auditFile: path.join(directory, `${name}-audit.json`),
+          datePattern: 'YYYY-MM-DD', maxSize: '10m', maxFiles: '14d', level,
+          options: { flags: 'a', mode: 0o600 },
+          format: name === 'error'
+            ? winston.format.combine(importantOnly(), winston.format.json()) : winston.format.json(),
+        }));
+      } catch { transportFailure(); }
     }
+  }
+  if (!transports.length && nodeEnv !== 'test') {
+    // Si ni siquiera se pueden abrir archivos, no dejar a Winston sin destino:
+    // su fallback predeterminado podría imprimir objetos arbitrarios.
+    transports.push(new winston.Transport({ level: 'error', log(info, done) { transportFailure(); done(); } }));
   }
 
   const logger = winston.createLogger({

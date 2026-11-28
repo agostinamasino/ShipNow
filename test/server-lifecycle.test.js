@@ -101,6 +101,7 @@ test('fallos al cerrar servidor y MongoDB conservan diagnóstico y permiten cerr
   assert.equal(f.runtime.exitCode, 1);
   assert.ok(f.calls.includes('logger.close'));
   assert.deepEqual(f.events.filter(e => e.level === 'error').map(e => e.message), ['SERVER_CLOSE_FAILED', 'MONGODB_DISCONNECT_FAILED']);
+  assert.ok(!f.events.some(e => e.message === 'SERVER_STOPPED'));
   assert.ok(f.events.filter(e => e.level === 'error').every(e => e.metadata.diagnostic.stack));
 });
 
@@ -137,11 +138,13 @@ test('configuración inválida impide escuchar y conectar en el punto de entrada
     let listens = 0, connects = 0;
     express.application.listen = () => { listens++; throw new Error('No debe escuchar'); };
     mongoose.connect = () => { connects++; throw new Error('No debe conectar'); };
-    try { await import('./src/server.js'); } catch (error) { console.log(JSON.stringify({ listens, connects, message: error.message })); process.exitCode = 1; }
+    await import('./src/server.js'); console.log(JSON.stringify({ listens, connects }));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', source], { env: { ...process.env, PORT: '0', NODE_ENV: 'production', MONGODB_URI: 'mongodb://fake/unused' }, encoding: 'utf8', timeout: 10000 });
   assert.equal(result.status, 1);
-  assert.deepEqual(JSON.parse(result.stdout), { listens: 0, connects: 0, message: 'La variable PORT debe ser un número entero entre 1 y 65535.' });
+  assert.deepEqual(JSON.parse(result.stdout), { listens: 0, connects: 0 });
+  assert.match(result.stderr, /ShipNow: no se pudo inicializar/);
+  assert.ok(!result.stderr.includes('mongodb://'));
 });
 
 test('fallo productivo termina un proceso aislado con código 1 y fatal saneado', () => {
@@ -157,7 +160,7 @@ test('fallo productivo termina un proceso aislado con código 1 y fatal saneado'
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', source], { encoding: 'utf8', timeout: 10000 });
   assert.equal(result.status, 1, result.stderr);
   const events = JSON.parse(result.stdout);
-  assert.equal(events.length, 1);
+  assert.deepEqual(events.map(e => e.message), ['MONGODB_CONNECTION_FAILED', 'SERVER_SHUTDOWN_STARTED', 'MONGODB_DISCONNECTED', 'SERVER_STOPPED']);
   assert.equal(events[0].level, 'fatal');
   assert.ok(events[0].metadata.diagnostic.stack);
   assert.ok(!result.stdout.includes('PRIVATE_PASSWORD'));

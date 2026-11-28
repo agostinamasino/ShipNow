@@ -1,6 +1,7 @@
 import { parsePagination, paginated } from '../utils/pagination.js';
 import * as orderRepository from '../repositories/order.repository.js';
 import { ORDER_STATUS, ORDER_PRIORITY, USER_ROLES } from '../constants/index.js';
+import logger from '../config/logger.js';
 import { AppError } from '../errors/app-error.js';
 
 function isObjectId(value) {
@@ -47,9 +48,11 @@ export async function createOrder(data) {
   if (user.role !== USER_ROLES.USER) throw new AppError('ORDER_INVALID_USER_ROLE');
 
   try {
-    return await orderRepository.create({
+    const order = await orderRepository.create({
       userId, destinationAddress: destinationAddress.trim(), status, priority,
     });
+    logger.info('ORDER_CREATED');
+    return order;
   } catch (error) {
     if (error.name === 'ValidationError') {
       throw new AppError('ORDER_VALIDATION_FAILED', {

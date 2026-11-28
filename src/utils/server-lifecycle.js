@@ -3,6 +3,16 @@ import { diagnosticMetadata } from '../config/error-diagnostic.js';
 // Solo server.js inicia este ciclo; importar app.js no instala señales ni abre recursos.
 export function startServer({ app, database, logger, config, runtime = process, shutdownTimeoutMs = 10000 }) {
   let server, listenerReady, connectionAttempt, stopping = false, closing, listenErrorLogged = false;
+  let connected = false;
+  const connection = database.connection;
+  const disconnected = () => {
+    if (!stopping && connected) { connected = false; logger.warning('MONGODB_DISCONNECTED'); }
+  };
+  const reconnected = () => {
+    if (!stopping && !connected) { connected = true; logger.info('MONGODB_RECONNECTED'); }
+  };
+  connection?.on?.('disconnected', disconnected);
+  connection?.on?.('reconnected', reconnected);
   function report(event, error, level = 'error') {
     if (!logger.writableEnded && logger.writable !== false) logger[level](event, diagnosticMetadata(error));
     else runtime.stderr?.write(`ShipNow: ${event}\n`);
@@ -11,6 +21,7 @@ export function startServer({ app, database, logger, config, runtime = process, 
     if (code) runtime.exitCode = code;
     if (closing) return closing;
     stopping = true;
+    logger.info('SERVER_SHUTDOWN_STARTED');
     closing = Promise.resolve().then(async () => {
       let failed = false;
       const deadline = setTimeout(() => {
@@ -33,7 +44,9 @@ export function startServer({ app, database, logger, config, runtime = process, 
         await attempt('MONGODB_DISCONNECT_FAILED', async () => {
           await connectionAttempt?.catch(() => {});
           await database.disconnect();
+          logger.info('MONGODB_DISCONNECTED');
         });
+        if (!failed) logger.info('SERVER_STOPPED');
         await attempt('LOGGER_CLOSE_FAILED', async () => {
           try {
             if (!logger.writableFinished && logger.writable !== false) await new Promise((resolve, reject) => {
@@ -47,6 +60,8 @@ export function startServer({ app, database, logger, config, runtime = process, 
         });
       } finally {
         clearTimeout(deadline);
+        connection?.off?.('disconnected', disconnected);
+        connection?.off?.('reconnected', reconnected);
         runtime.off('SIGINT', signal);
         runtime.off('SIGTERM', signal);
       }
@@ -79,7 +94,7 @@ export function startServer({ app, database, logger, config, runtime = process, 
   }
   function connect() {
     connectionAttempt = Promise.resolve().then(() => database.connect(config.mongodbUri, { serverSelectionTimeoutMS: 5000 }))
-      .then(() => { if (!stopping) logger.info('MONGODB_CONNECTED'); });
+      .then(() => { connected = true; if (!stopping) logger.info('MONGODB_CONNECTED'); });
     return connectionAttempt;
   }
   const ready = (async () => {

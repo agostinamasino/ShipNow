@@ -4,9 +4,9 @@ API académica de logística para Backend 3, con Node.js >=22.21.0, Express 5,
 MongoDB/Mongoose y ES Modules. Utiliza Multer, Winston, Swagger/OpenAPI y testing
 con node:test, Mocha, Chai y Supertest.
 
-Estado actual, Entrega Final · Etapa 4: **738 pruebas automatizadas**: 232 de regresión,
-460 funcionales simuladas y 46 de integración con MongoDB real. Se conservan las
-**17 verificaciones Docker independientes**, **25 operaciones HTTP**, **36 schemas OpenAPI**
+Estado actual, Entrega Final · Etapa 5: **770 pruebas automatizadas**: 263 de regresión,
+461 funcionales simuladas y 46 de integración con MongoDB real. Se conservan las
+**20 verificaciones Docker independientes**, **25 operaciones HTTP**, **36 schemas OpenAPI**
 y **48 códigos de error**. Incluye CRUD de envíos y tracking transaccional.
 ## Índice
 
@@ -45,9 +45,9 @@ npm ci --include=dev
 npm test
 ```
 
-Resultado verificado: **738 pruebas automatizadas** (232 + 460 + 46), sin fallos.
+Resultado verificado: **770 pruebas automatizadas** (263 + 461 + 46), sin fallos.
 Sin Docker, ejecutar `npm run test:regression` y `npm run test:functional` para las
-692 pruebas sin MongoDB real; eso no constituye una ejecución completa con persistencia real.
+724 pruebas sin MongoDB real; eso no constituye una ejecución completa con persistencia real.
 Mocha, Chai y Supertest se instalan como devDependencies; no usar
 una instalación exclusivamente productiva para ejecutar estas suites.
 
@@ -59,10 +59,10 @@ La configuración productiva exige conexión inicial exitosa; development permit
 disponibilidad parcial. Abrir `http://localhost:3000/health` y
 `http://localhost:3000/api/docs/` (ajustar PORT).
 
-Para Docker: `docker build -t shipnow:m8 .` y seguir el
+Para Docker: `docker build -t shipnow:final-stage5 .` y seguir el
 [ejemplo completo con MongoDB aislado](#ejemplo-docker-completo-con-mongodb-local-aislado).
 Incluye red, variables externas, volúmenes y espera de health antes de consultar
-Swagger. Después, `node docker-tests/verify.mjs` ejecuta **17 verificaciones reales**
+Swagger. Después, `node docker-tests/verify.mjs --image shipnow:final-stage5` ejecuta **20 verificaciones reales**
 independientes de `npm test`. El catálogo contiene **25 operaciones y 36 schemas**.
 Las instrucciones detalladas conservan alternativas PowerShell y Linux/macOS.
 
@@ -207,8 +207,8 @@ con código 1. Una configuración inválida impide tanto escuchar como conectar.
 
 Las variables externas tienen prioridad sobre dotenv. Toda lectura de variables
 se mantiene en `src/config/index.js`; el objeto exportado está congelado.
-`LOG_LEVEL` controla el umbral de consola. El archivo conserva siempre y
-exclusivamente error/fatal con la rotación existente. En test el logger
+`LOG_LEVEL` controla combined.log y la consola de development. error.log conserva
+siempre y exclusivamente error/fatal, incluso con LOG_LEVEL=fatal. En test el logger
 predeterminado sigue silencioso y sin archivos, incluso con LOG_LEVEL definido.
 Los diagnósticos privados no se envían al cliente.
 
@@ -544,18 +544,23 @@ detección del driver y los tres sondeos Docker (intervalo de 15 segundos).
 El verificador no lee `.env`, no usa Atlas ni la base `shipnow`, y rechaza nombres
 de recursos ocupados. Crea la red `shipnow-m8-test`, MongoDB oficial `mongo:8.0`,
 base `shipnow_m8_test`, API productiva, dos contenedores de arranque inválido y
-volúmenes `shipnow-m8-test-uploads`/`shipnow-m8-test-logs`. MongoDB no publica
+volúmenes `shipnow-m8-test-uploads`/`shipnow-m8-test-logs` y dos volúmenes
+exclusivos de logging para fallos de arranque: shipnow-m8-missing-logs y
+shipnow-m8-unavailable-logs. MongoDB no publica
 puertos; la API publica solo localhost (3000 si está libre). Todos los recursos
 se etiquetan y la limpieza comprueba su pertenencia antes de eliminarlos.
 
-El verificador conserva las 16 comprobaciones previas y agrega una de caída/recuperación: **17 verificaciones reales**: imagen sin archivos privados
+El verificador conserva las 17 comprobaciones previas y agrega tres de logging: **20 verificaciones reales**: imagen sin archivos privados
 ni herramientas de desarrollo, health/HEALTHCHECK, Swagger completo, paginación,
 seis restricciones internas, persistencia de Products/Users/Orders, carga y
 descarga PDF con bytes exactos, rechazo 415 y staging limpio, logs persistidos,
 reemplazo de API conservando archivos/metadatos/logs y fallos de arranque. Se
 comprueba conexión inicial antes de escuchar, cierre con código 0, health 503 y
 Docker unhealthy durante la caída; tras reiniciar solo MongoDB se recuperan
-health 200 y Docker healthy, sin reiniciar la API. El evento
+health 200 y Docker healthy, sin reiniciar la API. La salida normal productiva se comprueba en archivos; docker logs permanece vacío
+cuando el logger funciona. El fallo de configuración usa solo stderr seguro; el
+fallo inicial de MongoDB guarda fatal y diagnóstico saneado en sus volúmenes exclusivos.
+El evento
 `DOCKER_PERSISTENCE_PROBE` se genera con Winston dentro del contenedor para
 verificar el volumen, sin habilitar logger-test en producción.
 
@@ -570,7 +575,7 @@ vulnerabilidades**. No se realizó un escaneo de vulnerabilidades del sistema
 operativo de la imagen ni se actualizaron dependencias. Mocha, Chai y Supertest
 son intencionalmente ausentes: la suite local sigue ejecutándose con
 `npm ci --include=dev`. Las 628 pruebas anteriores se conservan; `npm test` ahora
-incluye 46 con MongoDB Docker real, además de 232 de regresión y 460 funcionales. Este verificador de la imagen productiva
+incluye 46 con MongoDB Docker real, además de 263 de regresión y 461 funcionales. Este verificador de la imagen productiva
 sigue siendo adicional e independiente de la suite completa.
 
 ## Instalación desde un clon limpio (PowerShell)
@@ -1169,21 +1174,23 @@ Un número menor representa mayor severidad. `LOG_LEVELS` está congelado median
 
 | Entorno | Consola | Archivos |
 | --- | --- | --- |
-| `development` | Seis niveles por defecto, timestamp, nivel y mensaje legibles, con colores; configurable con LOG_LEVEL. | `error` y `fatal` en JSON. |
-| `production` | Desde `info` hasta `fatal` por defecto, en JSON; configurable con LOG_LEVEL. | `error` y `fatal` en JSON. |
+| `development` | Seis niveles por defecto, timestamp, nivel y mensaje legibles, con colores; configurable con LOG_LEVEL. | error.log: error/fatal; combined.log: según LOG_LEVEL. JSON en ambos. |
+| `production` | Sin transporte normal de consola. Solo emergencias mínimas si logging no funciona. | error.log: error/fatal; combined.log: hasta info por defecto, configurable con LOG_LEVEL. JSON en ambos. |
 | `test` | Instancia predeterminada silenciosa. | Sin transporte de archivos por defecto. Las pruebas usan carpetas temporales y transportes aislados. |
 
 ### Archivos, rotación y protección de datos
 
-Los archivos se guardan en `logs/errors-%DATE%.log`, dentro de la raíz del
-proyecto. Cada línea contiene JSON válido con `timestamp`, `level` y `message`,
+Los archivos activos son `logs/error.log` y `logs/combined.log`, dentro de la raíz
+del proyecto. Son enlaces duros a los archivos regulares rotativos: históricos
+`errors-YYYY-MM-DD.log[.N]` y `combined-YYYY-MM-DD.log[.N]`, con auditorías separadas
+`error-audit.json` y `combined-audit.json`. No se usan symlinks ni privilegios de administrador. Cada línea contiene JSON válido con `timestamp`, `level` y `message`,
 y opcionalmente `diagnostic` en eventos `error` y `fatal`.
 
 ```json
 {"timestamp":"2026-11-13T12:00:00.000Z","level":"error","message":"MONGODB_CONNECTION_FAILED"}
 ```
 
-El transporte tiene `datePattern: 'YYYY-MM-DD'`, `maxSize: '10m'` (10 MB) y
+Cada transporte tiene `datePattern: 'YYYY-MM-DD'`, `maxSize: '10m'` (10 MB) y
 `maxFiles: '14d'` (14 días). Rota automáticamente al cambiar el día o superar el
 tamaño. El cambio se comprueba al escribir un evento, por lo que el archivo puede
 superar el umbral en el tamaño de un registro. Durante la rotación se aplica la
@@ -1191,8 +1198,8 @@ retención mediante el archivo de auditoría que mantiene el transporte.
 El mecanismo trabaja con los archivos generados, sin intervención manual.
 
 El umbral `error` y un filtro explícito admiten exclusivamente `error` y `fatal`
-en archivos. `debug`, `http`, `info` y `warning` quedan fuera, aunque aparezcan en
-consola según el entorno. `.gitignore` excluye toda la carpeta `logs/`, incluidos
+en error.log, independientemente de LOG_LEVEL. combined.log utiliza LOG_LEVEL y
+también incluye error/fatal cuando corresponde a ese umbral. Consola solo en development. `.gitignore` excluye toda la carpeta `logs/`, incluidos
 archivos rotados y archivos de auditoría.
 
 La aplicación usa mensajes fijos y cantidades controladas. El formato descarta
@@ -1232,12 +1239,16 @@ evitar recursión.
 | Origen | Evento y nivel |
 | --- | --- |
 | Arranque | `SERVER_LISTENING` en `info`. |
-| MongoDB | `MONGODB_CONNECTED` en `info`; fallo inicial en `error` en development/test y `fatal` en production. |
+| MongoDB | `MONGODB_CONNECTED` y `MONGODB_RECONNECTED` en info; desconexión inesperada en warning y cierre en info. Fallo inicial en error en development/test y fatal en production. |
 | Servidor HTTP | `SERVER_LISTEN_FAILED` en `fatal`, con código de salida 1. |
 | Middleware global | `HTTP_ERROR code=... status=...` en `error` para HTTP 500, incluidos los fallos conocidos de archivos; `warning` para los demás errores actuales, incluido 503 del seed. |
-| Solicitudes | Un `HTTP_REQUEST method=... route=... status=... durationMs=...` en `http` al finalizar la respuesta. |
+| Solicitudes | Un `HTTP_REQUEST method=... route=... status=... durationMs=...` en http al finalizar la respuesta; se omiten sondeos de health. |
 | Products | `PRODUCT_CREATED` en `info`, `PRODUCTS_LISTED count=...` en `debug`. |
 | Users | `USER_CREATED` en `info`, `USERS_LISTED count=...` en `debug`. |
+| Orders | `ORDER_CREATED` en info después de persistir. |
+| Shipments | SHIPMENT_CREATED, SHIPMENT_REASSIGNED, SHIPMENT_STATUS_CHANGED y SHIPMENT_DELETED en info después del commit. |
+| Cierre | SERVER_SHUTDOWN_STARTED y SERVER_STOPPED en info. |
+| Descarga | FILE_DOWNLOAD_COMPLETED en info tras finalizar la respuesta binaria exitosa. |
 | GET de mocks | `MOCK_PREVIEW entity=... qty=...` en `debug`, una vez por vista previa solicitada. |
 | Seed | `MOCK_SEED_STARTED users=... couriers=... orders=... deliveries=...` en `info`, tras validar las cantidades. |
 | Seed confirmado | `MOCK_SEED_COMPLETED users=... couriers=... orders=... deliveries=...` en `info`, después del commit. |
@@ -1246,7 +1257,9 @@ evitar recursión.
 | Fallo de limpieza | `FILE_CLEANUP_FAILED` en `error`, con diagnóstico privado saneado. |
 
 Los services de Products, Users y mocks registran los éxitos descritos en la tabla.
-Orders utiliza el resumen HTTP y el middleware global, sin eventos de negocio propios.
+Orders registra ORDER_CREATED después de persistir. Shipments registra sus cuatro
+eventos de negocio después del commit; descargas registran FILE_DOWNLOAD_COMPLETED
+solo cuando el stream terminó y la respuesta 200 se completó.
 El middleware global registra la clasificación de
 los errores y mantiene el formato HTTP del Módulo 3, con `success: false` y
 `error.code`/`error.message`. Una operación fallida no anuncia éxito.
@@ -1258,11 +1271,14 @@ Los resúmenes HTTP contienen únicamente método, plantilla de ruta, status y
 duración. Para rutas inexistentes o solicitudes rechazadas por el parser antes
 de resolver una ruta, usan `UNMATCHED_ROUTE`. Se conservan etiquetas estáticas de
 los prefijos conocidos. Al agregar nuevos routers debe revisarse esa lista.
-El resumen HTTP y la clasificación de error son eventos diferentes, uno por
-solicitud completada y otro por error, respectivamente.
+El resumen HTTP y la clasificación de error son eventos diferentes. Health
+no genera un resumen por sondeo; su indisponibilidad mantiene la supresión de advertencias repetidas.
 
-LOG_LEVEL ajusta la consola; para incluir resúmenes HTTP en producción se puede
-definir `LOG_LEVEL=http`. Los archivos siguen reservados a error/fatal.
+LOG_LEVEL ajusta combined.log y la consola de development. Para incluir resúmenes
+HTTP en combined.log productivo se puede definir LOG_LEVEL=http; no habilita consola.
+Los sondeos de la ruta health se omiten en los resúmenes periódicos. Se registra
+una advertencia por caída, no stacks por cada sondeo; la recuperación de MongoDB
+se registra mediante MONGODB_RECONNECTED. La respuesta HTTP de health no cambia.
 
 ### Demostración de los seis niveles
 
@@ -1518,9 +1534,9 @@ ni archivos nuevos en la carpeta real `logs/`.
 
 ## Módulo 6 · Testing funcional
 
-La suite completa tiene **738 pruebas**: 232 de regresión, 460 funcionales
+La suite completa tiene **770 pruebas**: 263 de regresión, 461 funcionales
 simuladas y 46 de integración real. El verificador de la imagen productiva
-continúa separado, con 17 verificaciones reales aprobadas en la etapa anterior.
+continúa separado, con 20 verificaciones reales aprobadas (17 anteriores conservadas y 3 nuevas).
 
 La suite nueva usa **Mocha**, **Chai** y **Supertest**, instalados como
 `devDependencies`. Mocha ejecuta y organiza las pruebas, Chai verifica resultados
@@ -1535,8 +1551,8 @@ para ejecutar estas pruebas.
 
 | Ubicación | Ejecutor y alcance |
 | --- | --- |
-| `test/` | 232 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
-| `tests/` | 460 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/`, `environment/` y `shipments/`. |
+| `test/` | 263 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
+| `tests/` | 461 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/`, `environment/` y `shipments/`. |
 | `tests/support/` | Helpers de expectativas, reemplazos, invariantes del dominio y barreras de aislamiento. |
 | `test-support/setup.js` | Preparación del entorno de regresión y funcionales simuladas; no se carga en integración. |
 | `.mocharc.json` | Carga la preparación y los hooks globales; descubre únicamente `tests/**/*.test.js`. |
@@ -1560,7 +1576,7 @@ npm test
 separados; cualquier fallo impide informar éxito. Node descubre `test/*.test.js`,
 Mocha simulado `tests/**/*.test.js` y el worker real carga explícitamente los tres
 archivos `integration-tests/*.test.mjs`. No se duplican archivos ni se debilitan
-los guards existentes. Las dos ejecuciones completas dieron **738 aprobadas y cero
+los guards existentes. Las dos ejecuciones completas dieron **770 aprobadas y cero
 fallos**, sin limpieza manual entre ellas.
 
 Para seleccionar casos de Mocha, por ejemplo Orders:
@@ -2022,8 +2038,8 @@ npm run test:integration -- --fail-after-ready
 Es deliberadamente fallido (código 1), pero elimina sus recursos. También se comprobó
 el rechazo con un ejecutable Docker inexistente y que variables heredadas no cambian
 el destino. La infraestructura de pruebas no utiliza Compose ni sustituye el
-verificador `docker-tests/verify.mjs` de la imagen productiva (17 comprobaciones
-separadas). Tampoco implementa todavía Docker Compose productivo o Dockerfile multi-stage.
+verificador `docker-tests/verify.mjs` de la imagen productiva (20 comprobaciones
+separadas, incluidas las 17 anteriores). Tampoco implementa todavía Docker Compose productivo o Dockerfile multi-stage.
 
 
 ## Envíos y tracking · Entrega Final
@@ -2193,3 +2209,122 @@ verifica la imagen productiva y las funciones previas, **no las transacciones de
 envíos**. Estas se verifican con el replica set real de `test:integration`. No se
 implementa Compose ni Dockerfile multi-stage, ni se cambia la política de Winston.
 La API sigue sin autenticación: no exponerla públicamente ni usar datos personales reales.
+
+
+## Logging de Entrega Final · Etapa 5
+
+La instancia central sigue en `src/config/logger.js`; no se modifican dependencias,
+niveles ni defaults: fatal=0, error=1, warning=2, info=3, http=4 y debug=5.
+Development/test tienen LOG_LEVEL=debug por defecto; production, info.
+
+| Destino | Filtro | Disponibilidad |
+| --- | --- | --- |
+| logs/error.log | Solo error y fatal, aunque LOG_LEVEL=fatal. | Development y production; test únicamente con carpeta temporal explícita. |
+| logs/combined.log | Niveles hasta LOG_LEVEL inclusive; incluye error/fatal según el umbral. | Igual que error.log. |
+| Consola legible con colores | LOG_LEVEL. | Solo development. |
+| stderr de emergencia | Texto mínimo fijo, sin objetos Error ni datos privados. | Solo cuando no puede inicializarse configuración/logging, falla un transporte o no puede registrarse un fallo de cierre. |
+
+`ActiveLogTransport` extiende el transporte rotativo existente para mantener los
+nombres literales activos. Un enlace duro comparte el mismo archivo regular:
+**no duplica escrituras ni espacio** y no requiere permisos de creación de symlinks.
+Al abrir o rotar se actualiza el nombre activo con operaciones asíncronas; los
+eventos se escriben en el archivo fechado. No hay escrituras síncronas añadidas
+por evento. Ambos destinos tienen rotación diaria, 10 MB y retención de 14 días,
+con auditorías independientes. El umbral puede excederse por un registro antes
+de rotar; retención y cambio de fecha se evalúan al escribir, no mediante un cron.
+
+Se verificó realmente en **Windows NTFS y Linux Docker**, como usuario habitual
+sin cambios de políticas ni ejecución administrativa. El directorio de logs debe
+estar en un filesystem que admita enlaces duros y mantener activo/históricos en
+el mismo volumen. Para bind mounts con otro filesystem, validar esta capacidad
+y permisos antes de desplegar. Un fallo se informa con una emergencia segura;
+no se oculta ni se inventa que existe el archivo activo.
+
+Nombres efectivos:
+
+```text
+logs/error.log                   # nombre activo del último errors-...
+logs/combined.log                # nombre activo del último combined-...
+logs/errors-2026-11-28.log        # archivo fechado; .1, .2, ... por tamaño
+logs/combined-2026-11-28.log
+logs/error-audit.json
+logs/combined-audit.json
+```
+
+Durante la actualización asíncrona del enlace, el nombre activo puede apuntar
+brevemente al archivo anterior; los eventos nuevos ya están en el archivo fechado.
+Al reiniciar se vuelve a asociar el nombre activo. Para consultar o respaldar el
+historial completo, recorrer **solo los archivos fechados**, no sumar además los
+activos, porque son el mismo contenido. No editar ni eliminar auditorías sin una
+política administrativa: el rotador las necesita para la retención.
+Los históricos de instalaciones anteriores con auditorías de nombre hash no se
+migran automáticamente a error-audit.json: respaldarlos y revisar su retención
+administrativamente. Esta etapa no leyó ni eliminó archivos privados existentes.
+
+En Docker, montar un volumen persistente en `/app/logs`, con permisos de escritura
+para node/UID 1000. Tanto activos como históricos y auditorías sobreviven al
+reemplazo del contenedor; se comprobó sobre `shipnow:final-stage5`. No usar una
+carpeta pública ni exponer logs mediante la API. Se recomienda un escritor de la
+aplicación por directorio/volumen; no se implementa coordinación de rotación entre
+múltiples réplicas. Respaldar los archivos fechados y auditorías de manera coherente,
+controlar espacio y permisos y conservar los diagnósticos como información privada.
+
+Para consultar localmente los activos (pueden contener diagnósticos privados):
+
+```powershell
+Get-Content ./logs/error.log -Tail 20
+Get-Content ./logs/combined.log -Tail 20
+```
+
+```sh
+tail -n 20 logs/error.log
+tail -n 20 logs/combined.log
+```
+
+Cada línea es JSON estructurado. Ejemplos ficticios seguros:
+
+```json
+{"timestamp":"2026-11-28T12:00:00.000Z","level":"info","message":"SHIPMENT_CREATED"}
+{"timestamp":"2026-11-28T12:00:01.000Z","level":"error","message":"HTTP_ERROR code=INTERNAL_ERROR status=500","diagnostic":{"name":"Error","message":"Fallo controlado","stack":"Error: Fallo controlado\n    at guardar (<app>/src/repositories/example.repository.js:10:5)"}}
+```
+
+El primer registro aparece solo en combined.log si su filtro incluye info. El
+segundo puede aparecer en ambos destinos: eso es distribución intencional, no
+una doble emisión del error. Se conserva `diagnosticMetadata` con saneamiento,
+frames relativos, límites y causas. No se copian bodies, documentos, direcciones,
+contenido binario, correos, URI privadas ni metadatos arbitrarios. El cliente
+HTTP sigue recibiendo únicamente el error público centralizado.
+
+SIGINT y SIGTERM conservan el cierre de diez segundos: servidor HTTP, MongoDB,
+fin de Winston y cierre de transports. Winston espera ambos archivos, **incluidos
+los streams anteriores pendientes por una rotación**, y los enlaces activos antes
+de anunciar finish. No se promete recuperación total ante SIGKILL, corte de energía
+o timeout forzado, ni durabilidad equivalente a una transacción de base de datos.
+Los fallos de transporte emiten un mensaje seguro una vez por instancia, fuera de
+Winston para evitar recursión. Si no se puede construir ningún destino persistente,
+se usa un destino de emergencia mínimo, sin el fallback de Winston que imprime objetos.
+
+Si la configuración impide construir el logger, el bootstrap muestra solo un
+mensaje mínimo en stderr (indicando la variable conocida cuando es posible) y
+sale con código 1, sin escuchar ni conectarse. Los fallos iniciales de MongoDB en
+production se guardan como fatal en ambos archivos según sus filtros, y el proceso
+termina sin abrir el puerto. No depender de docker logs para la actividad normal
+productiva; sí puede contener una emergencia del logger/configuración.
+
+`/api/logger-test` conserva `{status:"ok"}` y emite los seis eventos únicamente en
+development; production y test siguen devolviendo 404. No se agregan rutas para
+leer logs. Los eventos de Shipments siguen fuera del callback transaccional y
+solo se emiten tras commit. Una prueba funcional lee combined.log y comprueba
+creación, reasignación, transiciones y eliminación, y ausencia del éxito de un rollback.
+
+La etapa conserva las 738 pruebas anteriores y agrega **32**: 31 de regresión y
+una funcional. Total **770 (263 + 461 + 46)**. Se comprueba contenido real de ambos
+archivos, 18 combinaciones entorno/LOG_LEVEL, hardlinks, reinicio, rotación por
+tamaño y fecha, retención, saneamiento, fallos y cierre. Las dos ejecuciones de
+npm test son repetibles sin limpieza manual. El verificador Docker conserva 17
+comprobaciones y añade tres: **20 aprobadas**. No se modifica el flujo de envíos,
+los modelos, los 25 endpoints, los 36 schemas ni los 48 códigos de error.
+
+Git y el contexto Docker excluyen activos, históricos, auditorías y diagnósticos
+generados. Las suites usan carpetas temporales y no generan logs reales en el
+repositorio ni acceden a Atlas. No se implementa todavía Compose ni multi-stage.

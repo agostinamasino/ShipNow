@@ -110,7 +110,8 @@ test('production usa info por defecto y excluye http/debug', async (t) => {
   const { logger, directory, output } = await isolatedLogger(t, 'production');
   for (const level of Object.keys(LOG_LEVELS)) logger[level](`Evento ${level}`);
   await closeLogger(logger);
-  const messages = output().trim().split(/\r?\n/).map(line => JSON.parse(line));
+  assert.equal(output(), '');
+  const messages = (await readFile(join(directory, 'combined.log'), 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
   assert.deepEqual(messages.map(record => record.level), ['fatal', 'error', 'warning', 'info']);
   assert.ok(!output().includes('debug'));
   assert.deepEqual((await records(directory, 2)).map(record => record.level).sort(), ['error', 'fatal']);
@@ -219,11 +220,12 @@ test('fallos de transporte se reportan una vez con un texto seguro sin recursió
   ]);
 });
 
-test('LOG_LEVEL controla la consola y conserva error/fatal en archivo', async t => {
+test('LOG_LEVEL controla combined en production y conserva error/fatal en archivo', async t => {
   const { logger, directory, output } = await isolatedLogger(t, 'production', 'warning');
   for (const level of Object.keys(LOG_LEVELS)) logger[level](`Evento ${level}`);
   await closeLogger(logger);
-  assert.deepEqual(output().trim().split(/\r?\n/).map(line => JSON.parse(line).level), ['fatal', 'error', 'warning']);
+  assert.equal(output(), '');
+  assert.deepEqual((await readFile(join(directory, 'combined.log'), 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line).level), ['fatal', 'error', 'warning']);
   assert.deepEqual((await records(directory, 2)).map(record => record.level).sort(), ['error', 'fatal']);
   assert.throws(() => createAppLogger({ nodeEnv: 'test', logLevel: 'invalid' }), TypeError);
 });

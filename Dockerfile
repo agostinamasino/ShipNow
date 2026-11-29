@@ -1,12 +1,16 @@
 # Imagen oficial verificada; digest fija el contenido de la base utilizada.
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS dependencies
 
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000
-
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
+# Runtime independiente: sin caché npm ni herramientas de desarrollo.
+FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS runtime
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY package.json ./
 COPY src/ ./src/
 RUN mkdir -p /app/uploads /app/logs && chown -R node:node /app/uploads /app/logs
 USER node

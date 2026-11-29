@@ -4,9 +4,9 @@ API académica de logística para Backend 3, con Node.js >=22.21.0, Express 5,
 MongoDB/Mongoose y ES Modules. Utiliza Multer, Winston, Swagger/OpenAPI y testing
 con node:test, Mocha, Chai y Supertest.
 
-Estado actual, Entrega Final · Etapa 5: **770 pruebas automatizadas**: 263 de regresión,
+Estado actual, Entrega Final · Etapa 6: **781 pruebas automatizadas**: 274 de regresión,
 461 funcionales simuladas y 46 de integración con MongoDB real. Se conservan las
-**20 verificaciones Docker independientes**, **25 operaciones HTTP**, **36 schemas OpenAPI**
+**20 verificaciones Docker individuales y 15 de Compose**, **25 operaciones HTTP**, **36 schemas OpenAPI**
 y **48 códigos de error**. Incluye CRUD de envíos y tracking transaccional.
 ## Índice
 
@@ -28,9 +28,28 @@ y **48 códigos de error**. Incluye CRUD de envíos y tracking transaccional.
 - [Pruebas automatizadas](#módulo-6--testing-funcional) y [MongoDB independiente](#integración-real-con-mongodb-independiente)
 - [Archivos que no deben subirse a Git](#archivos-privados-y-generados-que-no-deben-subirse-a-git)
 - [Docker](#docker--construcción-ejecución-y-verificación) y [verificador independiente](#integración-docker-separada-de-npm-test)
+- [Docker Compose con replica set](#docker-compose--api-y-mongodb-transaccional)
 - [Auditoría y limitaciones](#auditoría-final-y-limitaciones-del-alcance)
 
 ## Inicio rápido para el evaluador
+
+Para levantar la API completa basta con Git, Docker con contenedores Linux y
+Docker Compose actual (verificado con Docker 29.9.3 y Compose 5.7.1). **No requiere
+Node/npm en el host, Atlas ni .env real**:
+
+```sh
+git clone https://github.com/agostinamasino/ShipNow.git
+cd ShipNow
+docker compose up --build
+```
+
+Esperar ambos servicios healthy: health en `http://localhost:3000/health` y Swagger
+en `http://localhost:3000/api/docs/`. La API está en production, con mocks, seed y
+logger-test deshabilitados. MongoDB no publica puertos; solo la API se expone en
+127.0.0.1. Consultar [Compose](#docker-compose--api-y-mongodb-transaccional) para
+persistencia, puertos, logs y limitaciones.
+
+Para **ejecutar las pruebas nativas**:
 
 Requiere **Node >=22.21.0**, npm (verificado con **11.6.2**) y **Docker activo con
 contenedores Linux** para `npm test` completo. No requiere Atlas, un `.env` ni una
@@ -45,9 +64,9 @@ npm ci --include=dev
 npm test
 ```
 
-Resultado verificado: **770 pruebas automatizadas** (263 + 461 + 46), sin fallos.
+Resultado verificado: **781 pruebas automatizadas** (274 + 461 + 46), sin fallos.
 Sin Docker, ejecutar `npm run test:regression` y `npm run test:functional` para las
-724 pruebas sin MongoDB real; eso no constituye una ejecución completa con persistencia real.
+735 pruebas sin MongoDB real; eso no constituye una ejecución completa con persistencia real.
 Mocha, Chai y Supertest se instalan como devDependencies; no usar
 una instalación exclusivamente productiva para ejecutar estas suites.
 
@@ -59,10 +78,10 @@ La configuración productiva exige conexión inicial exitosa; development permit
 disponibilidad parcial. Abrir `http://localhost:3000/health` y
 `http://localhost:3000/api/docs/` (ajustar PORT).
 
-Para Docker: `docker build -t shipnow:final-stage5 .` y seguir el
+Para Docker: `docker build -t shipnow:final-stage6 .` y seguir el
 [ejemplo completo con MongoDB aislado](#ejemplo-docker-completo-con-mongodb-local-aislado).
 Incluye red, variables externas, volúmenes y espera de health antes de consultar
-Swagger. Después, `node docker-tests/verify.mjs --image shipnow:final-stage5` ejecuta **20 verificaciones reales**
+Swagger. Después, `node docker-tests/verify.mjs --image shipnow:final-stage6` ejecuta **20 verificaciones reales**
 independientes de `npm test`. El catálogo contiene **25 operaciones y 36 schemas**.
 Las instrucciones detalladas conservan alternativas PowerShell y Linux/macOS.
 
@@ -320,8 +339,8 @@ construcción además de estas reglas de Git; no son mecanismos intercambiables.
 
 Requiere Docker con motor de contenedores Linux; en Windows se verificó Docker
 Desktop con WSL 2, Docker 29.9.3 y arquitectura amd64. Para ejecutar la API en
-producción se necesita un MongoDB accesible desde la red del contenedor. No se
-requieren herramientas de testing dentro de la imagen ni Docker Compose.
+producción se necesita un MongoDB accesible desde la red del contenedor. La ejecución individual no requiere herramientas de testing dentro de la imagen
+ni Compose; el despliegue local recomendado usa el Compose con replica set documentado más abajo.
 
 ```powershell
 docker --version
@@ -336,8 +355,9 @@ npm 10.9.9 y produce una imagen de **377435530 bytes**, aproximadamente 360 MiB.
 El digest fija la base utilizada; una actualización futura requiere revisión y
 reconstrucción. Estos datos describen esta construcción y no son benchmarks.
 
-Se copian primero los manifiestos para reutilizar la capa de dependencias y se
-ejecuta `npm ci --omit=dev`. Luego se copia solamente `src/`, que incluye OpenAPI.
+El Dockerfile actual tiene dos etapas: dependencies instala con npm ci --omit=dev
+a partir de los manifiestos; runtime parte de la misma base y copia únicamente
+node_modules productivos, package.json y src/, que incluye OpenAPI. No hay compilación artificial.
 `package.json` permanece disponible porque Swagger consulta su versión. El usuario
 es `node` (UID 1000), con escritura en `/app/uploads` y `/app/logs`. Los archivos
 del código y dependencias no necesitan ser escribibles por ese usuario.
@@ -575,7 +595,7 @@ vulnerabilidades**. No se realizó un escaneo de vulnerabilidades del sistema
 operativo de la imagen ni se actualizaron dependencias. Mocha, Chai y Supertest
 son intencionalmente ausentes: la suite local sigue ejecutándose con
 `npm ci --include=dev`. Las 628 pruebas anteriores se conservan; `npm test` ahora
-incluye 46 con MongoDB Docker real, además de 263 de regresión y 461 funcionales. Este verificador de la imagen productiva
+incluye 46 con MongoDB Docker real, además de 274 de regresión y 461 funcionales. Este verificador de la imagen productiva
 sigue siendo adicional e independiente de la suite completa.
 
 ## Instalación desde un clon limpio (PowerShell)
@@ -1534,7 +1554,7 @@ ni archivos nuevos en la carpeta real `logs/`.
 
 ## Módulo 6 · Testing funcional
 
-La suite completa tiene **770 pruebas**: 263 de regresión, 461 funcionales
+La suite completa tiene **781 pruebas**: 274 de regresión, 461 funcionales
 simuladas y 46 de integración real. El verificador de la imagen productiva
 continúa separado, con 20 verificaciones reales aprobadas (17 anteriores conservadas y 3 nuevas).
 
@@ -1551,7 +1571,7 @@ para ejecutar estas pruebas.
 
 | Ubicación | Ejecutor y alcance |
 | --- | --- |
-| `test/` | 263 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
+| `test/` | 274 pruebas de regresión con `node:test` y `node:assert/strict`: configuración, modelos, dominio, logging, errores, HTTP y contratos OpenAPI. |
 | `tests/` | 461 pruebas funcionales con Mocha, Chai y Supertest: `health/`, `products/`, `users/`, `orders/`, `mocks/`, `logger/`, `swagger/`, `errors/`, `uploads/`, `pagination/`, `environment/` y `shipments/`. |
 | `tests/support/` | Helpers de expectativas, reemplazos, invariantes del dominio y barreras de aislamiento. |
 | `test-support/setup.js` | Preparación del entorno de regresión y funcionales simuladas; no se carga en integración. |
@@ -1576,7 +1596,7 @@ npm test
 separados; cualquier fallo impide informar éxito. Node descubre `test/*.test.js`,
 Mocha simulado `tests/**/*.test.js` y el worker real carga explícitamente los tres
 archivos `integration-tests/*.test.mjs`. No se duplican archivos ni se debilitan
-los guards existentes. Las dos ejecuciones completas dieron **770 aprobadas y cero
+los guards existentes. Las dos ejecuciones completas dieron **781 aprobadas y cero
 fallos**, sin limpieza manual entre ellas.
 
 Para seleccionar casos de Mocha, por ejemplo Orders:
@@ -2039,7 +2059,8 @@ Es deliberadamente fallido (código 1), pero elimina sus recursos. También se c
 el rechazo con un ejecutable Docker inexistente y que variables heredadas no cambian
 el destino. La infraestructura de pruebas no utiliza Compose ni sustituye el
 verificador `docker-tests/verify.mjs` de la imagen productiva (20 comprobaciones
-separadas, incluidas las 17 anteriores). Tampoco implementa todavía Docker Compose productivo o Dockerfile multi-stage.
+separadas, incluidas las 17 anteriores). La Etapa 6 añade Dockerfile multi-stage y un Compose académico separado; la suite
+de integración conserva su infraestructura temporal independiente.
 
 
 ## Envíos y tracking · Entrega Final
@@ -2207,7 +2228,8 @@ Se construye la imagen exclusiva `shipnow:final-stage4` con el Dockerfile existe
 El verificador anterior conserva sus 17 comprobaciones con MongoDB standalone:
 verifica la imagen productiva y las funciones previas, **no las transacciones de
 envíos**. Estas se verifican con el replica set real de `test:integration`. No se
-implementa Compose ni Dockerfile multi-stage, ni se cambia la política de Winston.
+implementó Compose ni multi-stage en aquella etapa. Actualmente están incorporados
+en la Etapa 6; la política de Winston corresponde a la Etapa 5.
 La API sigue sin autenticación: no exponerla públicamente ni usar datos personales reales.
 
 
@@ -2327,4 +2349,268 @@ los modelos, los 25 endpoints, los 36 schemas ni los 48 códigos de error.
 
 Git y el contexto Docker excluyen activos, históricos, auditorías y diagnósticos
 generados. Las suites usan carpetas temporales y no generan logs reales en el
-repositorio ni acceden a Atlas. No se implementa todavía Compose ni multi-stage.
+repositorio ni acceden a Atlas. Compose y multi-stage se incorporan en la Etapa 6
+sin modificar esta política de logging.
+
+
+## Docker Compose — API y MongoDB transaccional
+
+El despliegue de la Entrega Final se define en `docker-compose.yml`. Es una
+configuración **académica local**, sin Atlas, credenciales privadas ni configuración
+manual del replica set. La API conserva NODE_ENV=production y su política de endpoints.
+No presenta alta disponibilidad, autenticación o TLS; no debe exponerse públicamente.
+
+### Desde un clon limpio
+
+Requiere Docker con motor Linux y Docker Compose v2 actual o posterior; se verificó
+con Docker 29.9.3 y Compose 5.7.1 en Docker Desktop/Windows. Los siguientes comandos
+son iguales en PowerShell y Linux/macOS:
+
+```sh
+git clone https://github.com/agostinamasino/ShipNow.git
+cd ShipNow
+docker compose config
+docker compose up --build
+```
+
+No copiar un .env ni configurar Atlas para este despliegue. El primer arranque
+puede descargar las imágenes y dependencias. La API espera MongoDB healthy antes
+de iniciar y su healthcheck tarda unos segundos adicionales. En otra terminal:
+
+```sh
+docker compose ps
+```
+
+Ambos servicios deben aparecer healthy. Acceder a `/health` y `/api/docs/` en
+`http://localhost:3000`. Para ejecución en segundo plano: `docker compose up -d --build`.
+`docker compose config` solo representa la configuración; no inicia servicios.
+
+### Servicios, redes y almacenamiento
+
+| Servicio | Función | Persistencia y exposición |
+| --- | --- | --- |
+| mongo | Imagen oficial MongoDB 8.0.38 fijada por digest; replica set shipnow_rs. | mongo_data en /data/db; sin puerto publicado. |
+| api | Imagen multi-stage, usuario node/UID 1000, init y cierre ordenado. | uploads en /app/uploads y logs en /app/logs; puerto publicado solo en 127.0.0.1. |
+
+No se usan container_name ni nombres globales de volúmenes. Compose administra
+los recursos bajo su nombre de proyecto. La red backend es interna y solo conecta
+API/MongoDB; mongo no está en la red frontend. La API también usa frontend para
+publicar el puerto local. Una red exclusivamente interna impedía la publicación
+en el motor verificado: esta separación permite acceso local sin exponer MongoDB.
+
+Los tres volúmenes nombrados son independientes. Los nuevos volúmenes de API
+reciben los permisos preparados para node. Uploads conserva staging y destino
+en un mismo filesystem; logs mantiene los enlaces duros, rotación y auditorías.
+MongoDB usa tmpfs en /data/configdb para evitar un volumen anónimo innecesario:
+la configuración del replica set de este mongod se conserva en /data/db.
+
+### Inicialización y healthchecks
+
+`docker/mongo/init-replica.js` se monta de solo lectura **solo en MongoDB** y se
+invoca mediante mongosh en su healthcheck, cada cinco segundos. No se incorpora
+al contexto ni a la imagen de la API.
+
+Si MongoDB informa NotYetInitialized, el script configura exactamente un miembro,
+`mongo:27017`, en shipnow_rs y espera la elección en los sondeos posteriores.
+Una configuración existente se valida y reutiliza; nunca ejecuta rs.reconfig,
+borra datos ni reemplaza una configuración incompatible. Healthy requiere
+`isWritablePrimary=true` y el nombre de replica set esperado. Un puerto abierto
+sin PRIMARY no alcanza. No hay servicio de inicialización ni dependencia circular.
+
+La API declara depends_on con service_healthy y mantiene su validación productiva
+de conexión antes de escuchar. El HEALTHCHECK nativo usa el PORT efectivo. Se
+verificó por timestamps que MongoDB alcanzó PRIMARY antes de arrancar el contenedor
+API. Tras el arranque, depends_on no gestiona las caídas: Mongoose reconecta,
+health pasa a 503/unhealthy y vuelve a 200/healthy sin reiniciar la API.
+
+El replica set de un miembro **habilita transacciones, pero no proporciona alta
+disponibilidad**. No usar MongoDB standalone para crear/actualizar/eliminar envíos
+o ejecutar seed. Los ejemplos Docker individuales anteriores con standalone sirven
+para sus comprobaciones previas, no para demostrar operaciones transaccionales.
+
+### Variables externas y protección frente a Atlas
+
+| Variable de Compose | Default | Uso |
+| --- | --- | --- |
+| SHIPNOW_HTTP_PORT | 3000 | Puerto publicado, siempre en 127.0.0.1. |
+| SHIPNOW_CONTAINER_PORT | 3000 | PORT de la API y destino de la publicación. |
+| SHIPNOW_LOG_LEVEL | info | LOG_LEVEL de Winston. |
+| SHIPNOW_IMAGE | shipnow:final-stage6 | Etiqueta de la imagen construida; usar imágenes confiables. |
+
+Dentro de la API se establecen NODE_ENV=production y una URI fija:
+`mongodb://mongo:27017/shipnow_compose?replicaSet=shipnow_rs`. **No se interpolan
+MONGODB_URI, NODE_ENV, PORT ni LOG_LEVEL del .env nativo** y no hay env_file privado
+montado en el contenedor. Las variables específicas están comentadas en .env.example.
+No se necesitan credenciales para la red local académica; MongoDB permanece aislado
+sin puerto host. No se implementan JWT, TLS ni exposición pública.
+
+Si existe un .env, Compose puede leerlo para sus variables específicas; no se debe
+imprimir su representación si contiene ajustes privados. La verificación utilizó
+un .env ficticio en cwd/project-directory temporales y otro uso con --env-file
+explícito: no leyó ni modificó el .env real y comprobó que una URI externa y entorno
+heredados no redirigen la API ni habilitan mocks en production.
+
+Ejemplo de puerto host alternativo, sin editar .env:
+
+```powershell
+$env:SHIPNOW_HTTP_PORT = '8080'
+$env:SHIPNOW_CONTAINER_PORT = '8080'
+docker compose up --build
+```
+
+```sh
+SHIPNOW_HTTP_PORT=8080 SHIPNOW_CONTAINER_PORT=8080 docker compose up --build
+```
+
+En ese caso usar `http://localhost:8080`. Elegir un puerto libre; cambiar el puerto
+interno mediante SHIPNOW_CONTAINER_PORT también está soportado y fue probado con 3109.
+Swagger obtiene su servidor local del PORT interno: mantener ambos puertos iguales
+para que Try it out apunte al puerto publicado. Si difieren, la interfaz sigue
+accesible pero sus solicitudes deben dirigirse al puerto host correcto con un cliente HTTP.
+
+### Probar el flujo de envíos
+
+Los siguientes ejemplos escriben únicamente fixtures ficticias en el despliegue
+local. Conservar los IDs devueltos para consultar sus referencias y tracking.
+
+```powershell
+$base = 'http://localhost:3000'
+$user = Invoke-RestMethod "$base/api/users" -Method Post -ContentType 'application/json' -Body '{"name":"Cliente ficticio","email":"compose-demo-user@example.com","role":"user"}'
+$courier = Invoke-RestMethod "$base/api/users" -Method Post -ContentType 'application/json' -Body '{"name":"Repartidor ficticio","email":"compose-demo-courier@example.com","role":"courier"}'
+$orderBody = @{userId=$user._id; destinationAddress='Destino ficticio'} | ConvertTo-Json
+$order = Invoke-RestMethod "$base/api/orders" -Method Post -ContentType 'application/json' -Body $orderBody
+$shipmentBody = @{orderId=$order._id; courierId=$courier._id} | ConvertTo-Json
+$shipment = Invoke-RestMethod "$base/api/shipments" -Method Post -ContentType 'application/json' -Body $shipmentBody
+curl.exe -i "$base/api/orders/$($order._id)"
+Invoke-RestMethod "$base/api/shipments/$($shipment._id)" -Method Patch -ContentType 'application/json' -Body '{"status":"in_transit"}'
+Invoke-RestMethod "$base/api/shipments/$($shipment._id)" -Method Patch -ContentType 'application/json' -Body '{"status":"delivered"}'
+curl.exe -i "$base/api/shipments/$($shipment._id)/tracking"
+```
+
+En Linux/macOS, crear usuario y repartidor con curl y copiar sus IDs:
+
+```sh
+base='http://localhost:3000'
+curl -i "$base/api/users" -H 'Content-Type: application/json' -d '{"name":"Cliente ficticio","email":"compose-demo-user@example.com","role":"user"}'
+curl -i "$base/api/users" -H 'Content-Type: application/json' -d '{"name":"Repartidor ficticio","email":"compose-demo-courier@example.com","role":"courier"}'
+# Sustituir IDs antes de ejecutar:
+curl -i "$base/api/orders" -H 'Content-Type: application/json' -d '{"userId":"ID_USER","destinationAddress":"Destino ficticio"}'
+curl -i "$base/api/shipments" -H 'Content-Type: application/json' -d '{"orderId":"ID_ORDER","courierId":"ID_COURIER"}'
+shipmentId='ID_SHIPMENT'
+curl -i -X PATCH "$base/api/shipments/$shipmentId" -H 'Content-Type: application/json' -d '{"status":"in_transit"}'
+curl -i -X PATCH "$base/api/shipments/$shipmentId" -H 'Content-Type: application/json' -d '{"status":"delivered"}'
+curl -i "$base/api/shipments/$shipmentId/tracking"
+```
+
+El pedido pasa a in_progress al crear el envío y a delivered al completarlo.
+Tracking conserva assigned, in_transit y delivered. Solo un envío assigned puede
+eliminarse; restaura el pedido a pending. No elimina sus comprobantes.
+Repetir los emails produce 409: usar fixtures nuevas si ya existen.
+Mocks, seed y logger-test responden 404 en este despliegue productivo; Swagger sigue disponible.
+
+### Logs, detención y persistencia
+
+```sh
+docker compose ps
+docker compose logs --tail 20
+# Winston productivo se consulta en sus archivos, no en la consola normal:
+docker compose exec api node --input-type=module -e "import fs from 'node:fs';console.log(fs.readFileSync('/app/logs/combined.log','utf8'));"
+docker compose exec api node --input-type=module -e "import fs from 'node:fs';console.log(fs.readFileSync('/app/logs/error.log','utf8'));"
+docker compose stop
+docker compose start
+docker compose down
+# Sin -v, los volúmenes permanecen:
+docker compose up -d
+```
+
+Esos comandos sirven en PowerShell y Linux/macOS. Los logs de Compose incluyen
+infraestructura MongoDB; la consola normal Winston de producción permanece vacía.
+API dispone de stop_grace_period=15s, por encima de los diez segundos del cierre
+interno; MongoDB dispone de veinte segundos. No hay reinicios automáticos agresivos.
+
+`down` **sin -v conserva datos, uploads, logs y configuración del replica set**.
+**docker compose down -v elimina los volúmenes y sus datos**: no ejecutarlo sobre
+un proyecto con información importante. El verificador lo utiliza solo después
+de validar su proyecto exclusivo, con recursos ficticios propios.
+
+Para recrear únicamente la API sin perder persistencia:
+
+```sh
+docker compose up -d --no-deps --force-recreate api
+```
+
+Se verificó que sobreviven usuarios, pedidos, envíos, tracking, archivos y ambos
+logs. Después de stop/start y down/up, el replica set reutiliza su configuración,
+los datos permanecen y las transacciones siguen funcionando.
+
+### Multi-stage y resultados medidos
+
+El Dockerfile tiene dos etapas reales sobre la misma imagen oficial fijada:
+`node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee`.
+Dependencies ejecuta npm ci --omit=dev; runtime copia node_modules productivos,
+package.json y src. No copia lockfile, caché npm, pruebas, helpers Docker, .env,
+.git, uploads/logs locales ni dependencias de desarrollo. No hay transpilation
+ni etapa artificial de compilación. La allowlist de .dockerignore se conserva.
+
+| Imagen | Tamaño Docker inspect |
+| --- | ---: |
+| shipnow:final-stage5 | 377.504.743 bytes |
+| shipnow:final-stage6 | 374.096.806 bytes |
+
+La reducción medida es 3.407.937 bytes, aproximadamente **3,25 MiB (0,90 %)**.
+Multi-stage no garantiza por sí mismo imágenes mucho más pequeñas; aquí mejora
+la separación de dependencias/ejecución y conserva cache de instalación. Node
+real de la imagen: **v22.23.5**, compatible con el mínimo del proyecto. La API
+corre como UID 1000 y conserva HEALTHCHECK y entrega de señales mediante init.
+No se realizó un escaneo completo del sistema operativo ni se actualizaron dependencias.
+
+### Verificadores reproducibles y pruebas
+
+Desde la raíz, con Node >=22.21.0 en el host y Docker/Compose activos:
+
+```sh
+docker build -t shipnow:final-stage6 .
+node docker-tests/verify.mjs --image shipnow:final-stage6
+node docker-tests/verify-compose.mjs
+# Las tres suites nativas, en recursos independientes de Compose:
+npm ci --include=dev
+npm run test:regression
+npm run test:functional
+npm run test:integration
+npm test
+npm test
+```
+
+Los verificadores admiten la ruta del ejecutable Docker como argumento posicional
+cuando no está en PATH. Compose usa un proyecto aleatorio shipnow-c6-..., puerto
+dinámico en 127.0.0.1, .env ficticio y volúmenes exclusivos; valida las etiquetas
+antes de limpiar. Tiene plazo global de 420 segundos, esperas acotadas y cancelación
+SIGINT/SIGTERM con intento de limpieza. No utiliza Atlas ni recursos de otro proyecto.
+La base se llama shipnow_compose dentro de su instancia exclusiva, no la base del usuario.
+No redirigir npm test a esta base: su integración sigue creando otro MongoDB temporal.
+
+Resultados de la Etapa 6: **781 pruebas (274 regresión + 461 funcionales + 46 reales)**,
+con las 770 anteriores conservadas y 11 nuevas. Las dos ejecuciones completas pasan
+sin limpieza manual. Se conservan las **20 verificaciones Docker individuales** y
+se incorporan **15 verificaciones Compose**: configuración, orden de arranque,
+endpoints, flujo transaccional, conflictos/eliminación, archivos, permisos/logs,
+error real de lectura, reemplazo de API, caída/recuperación, stop/start, down/up y
+continuidad transaccional. Todos los recursos temporales se eliminan, conservando
+las imágenes de las etapas previas y shipnow:final-stage6.
+
+### Solución de problemas y límites
+
+- Docker apagado o motor Windows: iniciar Docker Desktop y seleccionar contenedores Linux.
+- Puerto 3000 ocupado: definir SHIPNOW_HTTP_PORT con otro puerto libre.
+- MongoDB unhealthy: revisar docker compose ps y los resultados de su healthcheck;
+  una configuración persistida incompatible se rechaza, no se reconfigura ni se borra.
+- API unhealthy: revisar MongoDB, permisos de volúmenes y logs/error.log; depende
+  de conexión inicial y recupera disponibilidad al reconectar después de una caída.
+- Script de inicialización no encontrado: conservar docker/mongo/init-replica.js
+  junto al Compose; debe poder montarse de solo lectura en MongoDB.
+- Volúmenes anteriores con permisos incompatibles: respaldar y revisar permisos
+  administrativamente; no ejecutar la API como root ni borrar datos para resolverlo.
+- Red académica sin autenticación/TLS y replica set de un miembro: no es un despliegue
+  público ni de alta disponibilidad. Mantener respaldos de MongoDB, uploads y logs.
+- Ejecución local usa Node/.env propios; Docker individual requiere MongoDB externo
+  accesible; Compose administra su MongoDB. Testing siempre usa recursos temporales separados.

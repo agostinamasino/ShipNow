@@ -15,11 +15,11 @@ export function dockerExecutable(explicit) {
   return 'docker';
 }
 
-export function command(executable, args, { timeout = 30000, allowFailure = false, signal } = {}) {
-  const env = { ...process.env };
+export function command(executable, args, { timeout = 30000, allowFailure = false, signal, env: overrides, cwd } = {}) {
+  const env = { ...process.env, ...overrides };
   if (path.isAbsolute(executable)) env.PATH = path.dirname(executable) + path.delimiter + (env.PATH ?? '');
   return new Promise((resolve, reject) => {
-    execFile(executable, args, { shell: false, env, timeout, signal, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(executable, args, { shell: false, env, cwd, timeout, signal, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error && !allowFailure) return reject(new Error(`Docker ${args[0]} no pudo completarse. Revisá Docker Desktop/motor Linux, permisos y conectividad.`, { cause: error }));
       resolve({ code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout.trim(), stderr: stderr.trim() });
     });

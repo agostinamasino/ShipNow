@@ -1,0 +1,57 @@
+services:
+  mongo:
+    image: mongo:8.0@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+    command: ["mongod", "--replSet", "shipnow_rs", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+      - ./docker/mongo/init-replica.js:/opt/shipnow/init-replica.js:ro
+    # No conservar volúmenes anónimos del directorio de configuración de sharding.
+    tmpfs:
+      - /data/configdb
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--file", "/opt/shipnow/init-replica.js"]
+      interval: 5s
+      timeout: 5s
+      start_period: 10s
+      retries: 12
+    stop_grace_period: 20s
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: runtime
+    image: ${SHIPNOW_IMAGE:-shipnow:final-stage6}
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: "${SHIPNOW_CONTAINER_PORT:-3000}"
+      LOG_LEVEL: ${SHIPNOW_LOG_LEVEL:-info}
+      # No interpolar MONGODB_URI ni utilizar env_file con el .env privado.
+      MONGODB_URI: mongodb://mongo:27017/shipnow_compose?replicaSet=shipnow_rs
+    ports:
+      - target: ${SHIPNOW_CONTAINER_PORT:-3000}
+        published: "${SHIPNOW_HTTP_PORT:-3000}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    volumes:
+      - uploads:/app/uploads
+      - logs:/app/logs
+    # Backend aislado para Mongo; frontend permite publicar solo la API local.
+    networks: [backend, frontend]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    stop_grace_period: 15s
+    restart: "no"
+
+volumes:
+  mongo_data:
+  uploads:
+  logs:
+
+networks:
+  backend:
+    internal: true
+  frontend: {}

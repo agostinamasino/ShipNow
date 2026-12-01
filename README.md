@@ -4,7 +4,7 @@ API académica de logística para Backend 3, con Node.js >=22.21.0, Express 5,
 MongoDB/Mongoose y ES Modules. Utiliza Multer, Winston, Swagger/OpenAPI y testing
 con node:test, Mocha, Chai y Supertest.
 
-Estado actual, Entrega Final · Etapa 6: **781 pruebas automatizadas**: 274 de regresión,
+Estado verificado de la Entrega Final: **781 pruebas automatizadas**: 274 de regresión,
 461 funcionales simuladas y 46 de integración con MongoDB real. Se conservan las
 **20 verificaciones Docker individuales y 15 de Compose**, **25 operaciones HTTP**, **36 schemas OpenAPI**
 y **48 códigos de error**. Incluye CRUD de envíos y tracking transaccional.
@@ -33,57 +33,58 @@ y **48 códigos de error**. Incluye CRUD de envíos y tracking transaccional.
 
 ## Inicio rápido para el evaluador
 
-Para levantar la API completa basta con Git, Docker con contenedores Linux y
-Docker Compose actual (verificado con Docker 29.9.3 y Compose 5.7.1). **No requiere
-Node/npm en el host, Atlas ni .env real**:
+Para evaluar las pruebas se necesita **Node >=22.21.0**, npm (verificado con
+**11.6.2**), Docker con contenedores Linux y Docker Compose actual. Se comprobó
+Docker 29.9.3 y Compose 5.7.1 en Windows. No se requiere Atlas ni `.env` privado.
 
 ```sh
 git clone https://github.com/agostinamasino/ShipNow.git
 cd ShipNow
+npm ci --include=dev
+npm test
 docker compose up --build
 ```
 
-Esperar ambos servicios healthy: health en `http://localhost:3000/health` y Swagger
-en `http://localhost:3000/api/docs/`. La API está en production, con mocks, seed y
-logger-test deshabilitados. MongoDB no publica puertos; solo la API se expone en
-127.0.0.1. Consultar [Compose](#docker-compose--api-y-mongodb-transaccional) para
-persistencia, puertos, logs y limitaciones.
+`npm test` ejecuta **781 pruebas**: 274 de regresión, 461 funcionales simuladas y
+46 con MongoDB real temporal. Docker debe estar activo: integración crea y limpia
+su propia instancia, independiente del MongoDB persistente de Compose.
 
-Para **ejecutar las pruebas nativas**:
-
-Requiere **Node >=22.21.0**, npm (verificado con **11.6.2**) y **Docker activo con
-contenedores Linux** para `npm test` completo. No requiere Atlas, un `.env` ni una
-base externa configurada manualmente: el ejecutor crea su propio MongoDB temporal.
+Dejar Compose ejecutándose y usar otra terminal:
 
 ```sh
-git clone https://github.com/agostinamasino/ShipNow.git
-cd ShipNow
-node --version
-npm --version
-npm ci --include=dev
-npm test
+docker compose ps
 ```
 
-Resultado verificado: **781 pruebas automatizadas** (274 + 461 + 46), sin fallos.
-Sin Docker, ejecutar `npm run test:regression` y `npm run test:functional` para las
-735 pruebas sin MongoDB real; eso no constituye una ejecución completa con persistencia real.
-Mocha, Chai y Supertest se instalan como devDependencies; no usar
-una instalación exclusivamente productiva para ejecutar estas suites.
+Esperar ambos servicios **healthy**. Abrir:
 
-Para ejecutar la API **con persistencia real**, copiar `.env.example` a `.env`
-solo si no existe, configurar un MongoDB propio y ejecutar `npm run dev` o
-`npm start`; consultar [Ejecutar](#ejecutar) e
-[instalación detallada](#instalación-desde-un-clon-limpio-powershell).
-La configuración productiva exige conexión inicial exitosa; development permite
-disponibilidad parcial. Abrir `http://localhost:3000/health` y
-`http://localhost:3000/api/docs/` (ajustar PORT).
+- Health: `http://localhost:3000/health` (HTTP 200).
+- Swagger: `http://localhost:3000/api/docs/` (interfaz interactiva).
 
-Para Docker: `docker build -t shipnow:final-stage6 .` y seguir el
-[ejemplo completo con MongoDB aislado](#ejemplo-docker-completo-con-mongodb-local-aislado).
-Incluye red, variables externas, volúmenes y espera de health antes de consultar
-Swagger. Después, `node docker-tests/verify.mjs --image shipnow:final-stage6` ejecuta **20 verificaciones reales**
-independientes de `npm test`. El catálogo contiene **25 operaciones y 36 schemas**.
-Las instrucciones detalladas conservan alternativas PowerShell y Linux/macOS.
+En Swagger, con **Try it out**, crear un usuario USER y otro COURIER; crear un
+Order pending con el ID del cliente; crear un Shipment con orderId y courierId;
+actualizarlo a in_transit y luego delivered, y consultar su tracking y el pedido.
+Usar datos ficticios y los IDs devueltos. El [flujo de envíos](#envíos-y-tracking--entrega-final)
+y los [ejemplos Compose](#probar-el-flujo-de-envíos) incluyen solicitudes completas.
+Mocks, seed y logger-test responden 404 en este entorno production.
+
+Para detener, Ctrl+C en la terminal de Compose y después:
+
+```sh
+docker compose down
+```
+
+**Sin -v conserva los volúmenes**. `down -v` elimina sus datos; no usarlo sobre un
+proyecto con información importante.
+
+Si solo se desea ejecutar la aplicación con Compose, omitir los comandos npm:
+no hace falta Node/npm en el host. Para ejecutar directamente con Node, consultar
+[instalación local](#instalación-desde-un-clon-limpio-powershell) y [configuración](#ejecutar).
+Sin Docker pueden ejecutarse únicamente `npm run test:regression` y
+`npm run test:functional` (735 pruebas); no sustituyen la integración real.
+
+Los [verificadores](#verificadores-reproducibles-y-pruebas) agregan 20 comprobaciones
+de imagen individual y 15 de despliegue Compose, separadas de npm test. La API
+mantiene **25 operaciones, 36 schemas OpenAPI y 48 códigos de error**.
 
 ## Arquitectura por capas
 
@@ -153,7 +154,10 @@ src/
 test/                    # Regresión con node:test
 tests/                   # Funcionales con Mocha, Chai y Supertest
 test-support/            # Entorno aislado y helpers compartidos
-docker-tests/verify.mjs   # Integración Docker explícita e independiente
+integration-tests/       # MongoDB real temporal, Mocha y barreras propias
+docker-tests/            # verify.mjs y verify-compose.mjs, fuera de npm test
+docker/mongo/            # Inicialización y healthcheck idempotente del replica set
+docker-compose.yml       # API + MongoDB, redes y tres volúmenes nombrados
 Dockerfile
 .dockerignore
 .env.example             # Referencia sin credenciales; .env real ignorado
@@ -313,12 +317,9 @@ curl.exe -i 'http://localhost:3000/api/mocks/users?qty=1'
 
 En Linux/macOS: `NODE_ENV=production LOG_LEVEL=info npm start`; usar `curl` en
 lugar de `curl.exe` y Ctrl+C para SIGINT o `kill -TERM <pid>` para SIGTERM.
-Verificación histórica de Entrega Final · Etapa 2: 628 pruebas (227 de regresión y 401 funcionales):
-604 anteriores conservadas y 24 nuevas (15 de regresión y 9 funcionales). Se comprueban arranque/cierre con recursos simulados y
-procesos aislados; no se accede a Atlas ni se ejecuta seed real.
-
-La sección siguiente reúne la configuración Docker verificada en la Etapa 5
-y revisada para la entrega del Módulo 8.
+Las suites comprueban arranque, cierre y salud mediante procesos aislados; los
+verificadores Docker/Compose también comprueban la pérdida y recuperación real
+de conexión. No se accede a Atlas.
 
 ## Docker — construcción, ejecución y verificación
 
@@ -350,10 +351,10 @@ docker build -t shipnow:m8 .
 
 El Dockerfile usa `node:22-bookworm-slim`, fijada al digest
 `sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee`.
-La construcción de referencia del Módulo 8 utiliza Node **22.23.5** (compatible con >=22.21.0),
-npm 10.9.9 y produce una imagen de **377435530 bytes**, aproximadamente 360 MiB.
-El digest fija la base utilizada; una actualización futura requiere revisión y
-reconstrucción. Estos datos describen esta construcción y no son benchmarks.
+La imagen utiliza Node **22.23.5** (compatible con >=22.21.0) y npm 10.9.9.
+El digest fija la base; una actualización requiere revisión y reconstrucción.
+La [medición multi-stage](#multi-stage-y-resultados-medidos) documenta el tamaño
+de referencia; no es un benchmark ni un escaneo del sistema operativo.
 
 El Dockerfile actual tiene dos etapas: dependencies instala con npm ci --omit=dev
 a partir de los manifiestos; runtime parte de la misma base y copia únicamente
@@ -529,23 +530,24 @@ quiere un cierre normal; al exceder el plazo se fuerza salida no cero.
 
 ### Integración Docker separada de npm test
 
-Con la imagen construida y Docker disponible, ejecutar explícitamente:
+Con Docker disponible, construir y verificar la imagen actual:
 
-```powershell
-node docker-tests/verify.mjs
+```sh
+docker build -t shipnow:final-stage6 .
+node docker-tests/verify.mjs --image shipnow:final-stage6
 ```
 
-Para seleccionar otra etiqueta ya construida:
+Para conservar una etiqueta existente, construir otra exclusiva:
 
-```powershell
+```sh
 docker build -t shipnow:evaluacion .
 node docker-tests/verify.mjs --image shipnow:evaluacion
-# Compatible con el argumento anterior de ruta al ejecutable:
+```
+
+En PowerShell, si Docker no está en PATH:
+
+```powershell
 node docker-tests/verify.mjs 'C:\ruta\Docker\docker.exe' --image shipnow:evaluacion
-node docker-tests/verify.mjs --help
-# Entrega Final Etapa 2, sin reemplazar la imagen histórica shipnow:m8:
-docker build -t shipnow:final-stage2 .
-node docker-tests/verify.mjs --image shipnow:final-stage2
 ```
 
 La opción `--image` se admite una sola vez. Por defecto se conserva `shipnow:m8`.
@@ -570,7 +572,7 @@ shipnow-m8-unavailable-logs. MongoDB no publica
 puertos; la API publica solo localhost (3000 si está libre). Todos los recursos
 se etiquetan y la limpieza comprueba su pertenencia antes de eliminarlos.
 
-El verificador conserva las 17 comprobaciones previas y agrega tres de logging: **20 verificaciones reales**: imagen sin archivos privados
+El verificador ejecuta **20 verificaciones reales**: imagen sin archivos privados
 ni herramientas de desarrollo, health/HEALTHCHECK, Swagger completo, paginación,
 seis restricciones internas, persistencia de Products/Users/Orders, carga y
 descarga PDF con bytes exactos, rechazo 415 y staging limpio, logs persistidos,
@@ -594,14 +596,14 @@ La imagen instala 126 paquetes productivos; esa instalación informó **0
 vulnerabilidades**. No se realizó un escaneo de vulnerabilidades del sistema
 operativo de la imagen ni se actualizaron dependencias. Mocha, Chai y Supertest
 son intencionalmente ausentes: la suite local sigue ejecutándose con
-`npm ci --include=dev`. Las 628 pruebas anteriores se conservan; `npm test` ahora
-incluye 46 con MongoDB Docker real, además de 274 de regresión y 461 funcionales. Este verificador de la imagen productiva
+`npm ci --include=dev`. `npm test` incluye 46 pruebas con MongoDB Docker real,
+además de 274 de regresión y 461 funcionales simuladas. Este verificador de la imagen productiva
 sigue siendo adicional e independiente de la suite completa.
 
 ## Instalación desde un clon limpio (PowerShell)
 
 El rango `engines.node` es `>=22.21.0`: fija como mínimo la versión comprobada
-con las dependencias actuales. La verificación de esta etapa usa Node 22.21.0 y
+con las dependencias actuales. La auditoría final usa Node 22.21.0 y
 npm 11.6.2. No es necesario instalar Mocha globalmente.
 
 ```powershell
@@ -797,10 +799,9 @@ curl -i "$base/api/orders/$orderId"
 
 ## Paginación de listados — Módulo 8
 
-Los cinco GET `/api/products`, `/api/users`, `/api/orders`,
-`/api/users/:id/documents` y `/api/orders/:id/receipts` ahora devuelven
-`{ data, pagination }`. Es un cambio autorizado respecto de los arrays directos
-usados en módulos anteriores: los consumidores deben leer `respuesta.data`.
+Los seis GET persistentes `/api/products`, `/api/users`, `/api/orders`,
+`/api/shipments`, `/api/users/:id/documents` y `/api/orders/:id/receipts` devuelven
+`{ data, pagination }`: los consumidores deben leer `respuesta.data`.
 Los POST, la consulta individual de Orders, la descarga y los mocks conservan
 sus contratos. Los GET de mocks siguen usando `qty`, sin paginación de MongoDB.
 
@@ -850,7 +851,7 @@ Los repositories ejecutan `find(filter).sort({ _id: 1 }).skip(skip).limit(limit)
 y `countDocuments(filter)`, sin traer toda la colección para recortarla en
 JavaScript. En archivos ambas consultas usan `ownerModel` y `ownerId`; el índice
 declarado se amplía a `{ ownerModel: 1, ownerId: 1, _id: 1 }`, que también cubre
-las búsquedas por su prefijo. Esta etapa no ejecuta migraciones ni elimina
+las búsquedas por su prefijo. No se ejecutan migraciones ni se eliminan
 índices en Atlas. Un índice anterior ya instalado puede seguir existiendo hasta
 una revisión administrativa; no se usa `syncIndexes()` automáticamente.
 
@@ -876,11 +877,11 @@ lecturas completas de archivos, consultas por cada registro ni logs por document
 
 La cobertura de paginación está en `test/pagination.test.js` y
 `tests/pagination/pagination.test.js`; verifica contenido, metadata, validación,
-consultas acotadas y aislamiento. Forma parte de las 628 pruebas anteriores, conservadas en la suite actual.
+consultas acotadas y aislamiento. Shipments agrega cobertura equivalente en sus suites funcionales y reales.
 
 ## Constantes y compatibilidad de estados
 
-`src/constants/index.js` exporta cinco objetos de dominio y cuatro objetos de
+`src/constants/index.js` exporta seis objetos de dominio y cuatro objetos de
 archivos inmutables mediante `Object.freeze`. Los de dominio son:
 
 | Constante | Valor |
@@ -899,6 +900,7 @@ archivos inmutables mediante `Object.freeze`. Los de dominio son:
 | `ORDER_PRIORITY.LOW` | `low` |
 | `ORDER_PRIORITY.NORMAL` | `normal` |
 | `ORDER_PRIORITY.HIGH` | `high` |
+| `DELIVERY_TRANSITIONS` | `assigned → in_transit → delivered`; arrays y objeto congelados. |
 
 Los modelos y services usan estas constantes para valores predeterminados y validaciones.
 Los estados o roles no permitidos, incluidos `null` y strings vacíos, devuelven 400.
@@ -1386,6 +1388,48 @@ Las carpetas temporales se eliminan al finalizar. Las pruebas HTTP de estas dos
 suites simulan MongoDB y el transporte del endpoint de demostración para cubrir los tres
 entornos sin escribir archivos en el repositorio.
 
+### Archivos activos, respaldo y cierre
+
+`ActiveLogTransport` extiende el rotador existente. error.log y combined.log son
+**enlaces duros**, no symlinks: comparten contenido con el archivo fechado sin
+duplicar escrituras ni espacio. Se verificaron en Windows NTFS y Docker Linux sin
+privilegios de administrador. El filesystem debe admitir enlaces duros y mantener
+activos/históricos en el mismo volumen.
+
+La actualización del enlace es asíncrona: durante un instante puede señalar el
+archivo anterior, mientras los eventos nuevos ya se escriben en el fechado.
+Al reiniciar se vuelve a asociar. Para leer o respaldar todo el historial, recorrer
+solo los archivos fechados, sin sumar los activos como si fueran copias adicionales.
+No editar ni eliminar auditorías sin una política administrativa. Los históricos
+anteriores con auditorías de nombre hash no se migran automáticamente: requieren
+respaldo y revisión de su retención.
+
+Los dos destinos y sus auditorías persisten en /app/logs con permisos para UID
+1000. Mantener un escritor por directorio/volumen; no se coordina rotación entre
+múltiples réplicas. No publicar logs mediante la API ni en carpetas accesibles.
+Respaldar históricos y auditorías coherentemente y controlar espacio y permisos.
+
+```powershell
+Get-Content ./logs/error.log -Tail 20
+Get-Content ./logs/combined.log -Tail 20
+```
+
+En Linux/macOS: `tail -n 20 logs/error.log` y `tail -n 20 logs/combined.log`.
+
+SIGINT y SIGTERM conservan el plazo de diez segundos. Winston espera ambos
+archivos, los streams previos pendientes por rotaciones y la actualización de
+los enlaces antes de finalizar. No se garantiza recuperar todo ante SIGKILL,
+corte de energía o timeout forzado. El rotador evalúa fecha y retención al escribir,
+no mediante un cron; el límite puede excederse por un registro antes de rotar.
+
+Si un transporte falla, se emite un mensaje fijo una vez por instancia a stderr,
+fuera de Winston y sin detalles sensibles. Si ninguno puede construirse, se usa
+un destino mínimo de emergencia que evita el fallback de objetos arbitrarios.
+Si la configuración impide construir Winston, el bootstrap indica solo la variable
+conocida cuando es posible y termina con código 1 sin escuchar ni conectar.
+Estas excepciones no constituyen una consola normal de producción. Los fallos
+iniciales de MongoDB se guardan como fatal con diagnóstico saneado según los filtros.
+
 ## Módulo 5 · Documentación interactiva con Swagger/OpenAPI
 
 OpenAPI describe los contratos HTTP de ShipNow como datos estructurados.
@@ -1400,6 +1444,9 @@ están separadas en `src/docs/paths/products.js`, `users.js`, `orders.js`, `file
 y `logger.js`.
 
 ### Iniciar y abrir la documentación
+
+Con Compose ya levantado, abrir directamente /api/docs/; no iniciar otra API.
+Los comandos locales siguientes corresponden a la ejecución directa con Node.
 
 Seguí la sección [Ejecutar](#ejecutar) para configurar las tres variables
 obligatorias. Desde la raíz del proyecto, los siguientes comandos funcionan
@@ -1556,7 +1603,7 @@ ni archivos nuevos en la carpeta real `logs/`.
 
 La suite completa tiene **781 pruebas**: 274 de regresión, 461 funcionales
 simuladas y 46 de integración real. El verificador de la imagen productiva
-continúa separado, con 20 verificaciones reales aprobadas (17 anteriores conservadas y 3 nuevas).
+continúa separado, con 20 verificaciones; Compose aporta otras 15.
 
 La suite nueva usa **Mocha**, **Chai** y **Supertest**, instalados como
 `devDependencies`. Mocha ejecuta y organiza las pruebas, Chai verifica resultados
@@ -1596,8 +1643,8 @@ npm test
 separados; cualquier fallo impide informar éxito. Node descubre `test/*.test.js`,
 Mocha simulado `tests/**/*.test.js` y el worker real carga explícitamente los tres
 archivos `integration-tests/*.test.mjs`. No se duplican archivos ni se debilitan
-los guards existentes. Las dos ejecuciones completas dieron **781 aprobadas y cero
-fallos**, sin limpieza manual entre ellas.
+los guards existentes. La auditoría final comprobó **781 aprobadas y cero fallos** desde el clon público
+y desde el proyecto original, con limpieza automática.
 
 Para seleccionar casos de Mocha, por ejemplo Orders:
 
@@ -1672,8 +1719,7 @@ duplicado, con escrituras previas observadas dentro de la transacción. Nunca us
 
 `.gitignore` mantiene excluidos `.env`, `node_modules/` y `logs/`. Antes de entregar,
 revisá los cambios con `git status --short`, ejecutá las tres suites y repetí `npm test`.
-El repositorio debe incluir los archivos nuevos de Orders, pruebas y OpenAPI al
-registrar manualmente los cambios; los comandos de testing no hacen commits ni pushes.
+Los comandos de testing no hacen commits ni pushes ni cambian las dependencias.
 
 ## Módulo 7 · Documentos y comprobantes
 
@@ -1681,9 +1727,9 @@ ShipNow permite asociar documentos a usuarios y comprobantes a pedidos mediante
 Multer 2.5.0. La configuración está centralizada en `src/config/multer.js`;
 `files.routes.js`, `file.controller.js`, `file.service.js` y `file.repository.js`
 mantienen las capas existentes. Los bytes se guardan en disco y únicamente los
-metadatos en la colección independiente del modelo `UploadedFile`. Los modelos
-Los modelos User, Order y Delivery no se modifican para asociar archivos. No se
-modifican estados. Los listados usan el contrato paginado del Módulo 8.
+metadatos en la colección independiente del modelo `UploadedFile`.
+Los modelos User, Order y Delivery no se modifican para asociar archivos. La carga
+no modifica estados. Los listados usan el contrato paginado del Módulo 8.
 
 | Método y ruta | Entrada y respuesta |
 | --- | --- |
@@ -1835,10 +1881,8 @@ Docker separada verificó persistencia y reemplazo de la API; `integration-tests
 comprueba ahora metadatos reales y bytes descargados para User y Order. Las pruebas de
 documentación verifican también los contratos y `/api/docs` sin conexión.
 
-Las verificaciones de instalación limpia de la Etapa 2 se realizaron con
-`npm install` y `npm ci --include=dev`, esta última también con entorno de
-instalación production. Las pruebas se ejecutan con su preparación test, sin
-la base real. Mocha 12.0.3, Chai 6.3.0 y Supertest 7.3.2 siguen siendo
+La instalación desde GitHub se verificó con `npm ci --include=dev`. Las pruebas
+usan su preparación aislada y nunca la base persistente de Compose ni Atlas. Mocha 12.0.3, Chai 6.3.0 y Supertest 7.3.2 siguen siendo
 herramientas de desarrollo, ausentes de la imagen productiva.
 
 ### Descarga controlada
@@ -1895,30 +1939,76 @@ raíces, fallos antes/después de headers y cancelación con cierre de descripto
 
 ## Auditoría final y limitaciones del alcance
 
-Auditoría de dependencias realizada el **23 de noviembre de 2026** sobre el
-lockfile entregado, sin instalar ni actualizar paquetes:
+Auditoría realizada el **1 de diciembre de 2026**, con el lockfile publicado y
+sin modificar dependencias:
 
 | Comprobación | Resultado |
 | --- | --- |
 | `npm audit --omit=dev` | 0 vulnerabilidades productivas. |
-| `npm audit` | 3 moderadas en desarrollo: glob, minimatch y Mocha por su cadena de dependencias. Sin altas ni críticas. |
-| Sistema operativo de la imagen | No se realizó un escaneo; el resultado npm no lo cubre. |
+| `npm audit` | 3 moderadas en desarrollo: glob, minimatch y Mocha por su cadena. Sin altas ni críticas. |
+| Sistema operativo de la imagen | No se realizó un escaneo; npm audit no lo cubre. |
 
-Los avisos de [glob](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) y
+Los avisos de [glob](https://github.com/advisories/GHSA-qxr8-q827-836c) y
 [minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249) afectan la cadena de
-Mocha: son tres paquetes marcados y **dos avisos de seguridad subyacentes**.
-Estas herramientas no están instaladas en la imagen productiva. En la simulación
-se probó una solución experimental con glob 14.0.6 y minimatch 11.0.9, con cero
-avisos y 604 pruebas aprobadas en esa simulación, pero exige versiones transitivas mayores fuera de
-los rangos declarados por Mocha. **No se incorporan overrides**: se preservan
-package.json y el lockfile y se recomienda esperar una actualización compatible
-de Mocha. No se aplican cambios mayores automáticos ni `npm audit fix --force`.
+Mocha: tres paquetes señalados y dos avisos subyacentes. No se instalan en la
+imagen productiva. Se mantienen las versiones del lockfile y se requiere revisión
+antes de adoptar una actualización compatible. **No se incorporan overrides**
+experimentales, no se ejecuta npm audit fix --force y no se afirma seguridad
+integral a partir del resultado npm.
 
-No se identifican requisitos funcionales obligatorios pendientes del Módulo 8.
+### Evidencia de la entrega final
+
+La validación funcional del **commit público 02f6ef7** se realizó desde un clon
+independiente de GitHub, sin copiar .env, node_modules, uploads, logs ni datos.
+La instalación con npm ci --include=dev y las 781 pruebas pasaron. La imagen se
+construyó desde ese clon con etiqueta exclusiva; aprobó 20 verificaciones Docker
+y 15 Compose, incluido el flujo transaccional y la persistencia tras reinicios.
+Para preservar la etiqueta histórica fijada por el verificador Compose se adaptó
+solo su etiqueta en una copia temporal; API, modelos, Compose y dependencias
+permanecieron iguales al commit publicado. Las correcciones de este README son
+posteriores a ese commit y no deben confundirse con contenido ya publicado.
+
+| Criterio de aceptación | Evidencia y respaldo |
+| --- | --- |
+| Arquitectura por capas | Routers/controllers/services/repositories/models; sincronización Order–Delivery y pruebas de Shipments. |
+| Mocks | Cuatro previews sin escritura, qty acotado y seed transaccional; tests simulados y reales. |
+| Errores | AppError, middleware único y 48 códigos públicos documentados con ejemplos. |
+| Winston | Seis niveles; error.log y combined.log, rotación, retención, saneamiento y cierre probados. |
+| Swagger | 25 operaciones, 36 schemas y referencias locales válidas; contratos cotejados con routers y tests. |
+| Testing | 274 de regresión, 461 funcionales y 46 de integración con MongoDB exclusivo. |
+| Multer | Tipo/extensión/firma, máximo 5 MiB, compensación y descarga por API con bytes comprobados. |
+| Performance y producción | Configuración centralizada, seis listados acotados/lean, streaming y health sensible a desconexión. |
+| Dockerización | Multi-stage, usuario node y Compose con PRIMARY, volúmenes y recuperación verificados. |
+
+Las devoluciones docentes de los Módulos 1–8 se reflejan en estas decisiones y
+sus pruebas. La inyección se utiliza donde aporta aislamiento, sin agregar un
+contenedor de dependencias innecesario. Se conserva el historial progresivo:
+
+| Commit | Cambio |
+| --- | --- |
+| ade3674 | Correcciones docentes, gitignore, performance y health. |
+| 31d7223 | MongoDB independiente para integración real. |
+| 4032c4f | CRUD de envíos, tracking y flujo transaccional. |
+| cea5233 | Logging final con Winston. |
+| 02f6ef7 | Docker multi-stage y Compose con replica set. |
+
+No se asigna una nota ni se garantiza la calificación docente. No se identificaron
+requisitos funcionales obligatorios pendientes en la auditoría; el alcance sigue
+siendo académico y conserva las limitaciones documentadas a continuación.
+
+### Limitaciones y decisiones de diseño
+
 Las siguientes limitaciones no deben confundirse con funcionalidades implementadas:
 
 - API académica sin autenticación ni autorización: no exponerla públicamente ni
   cargar documentación personal real. No existe JWT ni permisos por identidad.
+- MongoDB de Compose no tiene autenticación ni puerto host; el replica set de un
+  miembro no proporciona alta disponibilidad y requiere respaldos.
+- Shipments requiere transacciones; índices históricos incompatibles deben revisarse
+  antes de desplegar. No se reparan pedidos avanzados ni se fabrican eventos de
+  tracking anteriores: consultar la sección de envíos.
+- Logs y publicación de uploads necesitan filesystem compatible con enlaces duros;
+  mantener un escritor por directorio de logs y administrar retención y respaldos.
 - Health en production considera el estado local del driver; no valida activamente todas las capacidades de MongoDB.
 - Offset limitado a 10000, conteo exacto con costo y sin snapshot entre consultas.
   Cursor, caché y escalado horizontal son mejoras opcionales, sin benchmarks aquí.
@@ -1939,21 +2029,11 @@ de infraestructura donde se necesita aislamiento; extenderla a todo el dominio
 es opcional y no exige una refactorización para esta entrega.
 
 La entrega se realiza en [agostinamasino/ShipNow](https://github.com/agostinamasino/ShipNow).
-La Entrega Final Etapa 2 conserva las 604 pruebas y 16 verificaciones anteriores,
-y agrega 24 pruebas y una verificación Docker de desconexión/reconexión: total
-628 pruebas locales y 17 verificaciones Docker. Hay 19 operaciones, 30 schemas y
-34 códigos de error. Se construye una imagen de etapa independiente; shipnow:m8
-permanece intacta. El verificador actual requiere una imagen construida con el
-health actualizado; una imagen histórica no satisface su comprobación nueva.
-
-
 ## Integración real con MongoDB independiente
 
-La Entrega Final · Etapa 3 incorpora **28 pruebas** en `integration-tests/`, sin
-nuevas dependencias ni modificaciones de código productivo. Son 8 comprobaciones
-de barreras y 20 casos de persistencia, HTTP, archivos, transacciones y contratos.
-Ese hito conservó 656 pruebas. La Etapa 4 amplía integración a 46 casos y el total
-a 738, incluyendo creación/actualización de envíos, tracking y concurrencia reales.
+La suite `integration-tests/` tiene **46 pruebas** con Mocha, Chai y Supertest:
+8 de barreras, 20 de persistencia/contratos y 18 del flujo transaccional de envíos.
+No simula Mongoose y no utiliza la base persistente de Compose.
 
 ### Requisitos y ejecución
 
@@ -2059,8 +2139,8 @@ Es deliberadamente fallido (código 1), pero elimina sus recursos. También se c
 el rechazo con un ejecutable Docker inexistente y que variables heredadas no cambian
 el destino. La infraestructura de pruebas no utiliza Compose ni sustituye el
 verificador `docker-tests/verify.mjs` de la imagen productiva (20 comprobaciones
-separadas, incluidas las 17 anteriores). La Etapa 6 añade Dockerfile multi-stage y un Compose académico separado; la suite
-de integración conserva su infraestructura temporal independiente.
+separadas). Compose tiene su propio verificador; integración conserva siempre
+su infraestructura temporal independiente.
 
 
 ## Envíos y tracking · Entrega Final
@@ -2175,7 +2255,7 @@ MongoDB rechazará crear el índice si hay duplicados o entradas incompatibles; 
 operaciones de escritura de Shipments esperan su inicialización y devolverán 503
 si no puede establecerse. Revisar los datos y permisos con autorización y reiniciar
 la aplicación tras la corrección. No desactivar la unicidad para permitir el flujo.
-No se ejecutó esa revisión ni migración contra bases externas durante esta etapa.
+No se ejecutan revisiones ni migraciones contra bases externas durante la evaluación.
 
 ### Ejemplos manuales
 
@@ -2214,144 +2294,13 @@ curl -i "$base/api/shipments/$shipmentId/tracking"
 # DELETE solo mientras siga assigned; después de in_transit responde 409.
 ```
 
-### Verificación de esta etapa
+### Pruebas del flujo
 
-Se conservan las 656 pruebas anteriores y se agregan **82**: 5 de regresión,
-59 funcionales simuladas y 18 de integración real. Total: **738 (232 + 460 + 46)**.
-Las pruebas reales comprueban índices, referencias, ciclo completo, tracking,
-idempotencia, reasignación, carreras de creación/actualización/eliminación y
-rollback de creación, actualización y eliminación. Para cada rollback se observa
-una escritura MongoDB exitosa dentro de la transacción antes de provocar el fallo
-posterior, y se verifica la ausencia de efectos parciales. No se simula Mongoose.
-
-Se construye la imagen exclusiva `shipnow:final-stage4` con el Dockerfile existente.
-El verificador anterior conserva sus 17 comprobaciones con MongoDB standalone:
-verifica la imagen productiva y las funciones previas, **no las transacciones de
-envíos**. Estas se verifican con el replica set real de `test:integration`. No se
-implementó Compose ni multi-stage en aquella etapa. Actualmente están incorporados
-en la Etapa 6; la política de Winston corresponde a la Etapa 5.
-La API sigue sin autenticación: no exponerla públicamente ni usar datos personales reales.
-
-
-## Logging de Entrega Final · Etapa 5
-
-La instancia central sigue en `src/config/logger.js`; no se modifican dependencias,
-niveles ni defaults: fatal=0, error=1, warning=2, info=3, http=4 y debug=5.
-Development/test tienen LOG_LEVEL=debug por defecto; production, info.
-
-| Destino | Filtro | Disponibilidad |
-| --- | --- | --- |
-| logs/error.log | Solo error y fatal, aunque LOG_LEVEL=fatal. | Development y production; test únicamente con carpeta temporal explícita. |
-| logs/combined.log | Niveles hasta LOG_LEVEL inclusive; incluye error/fatal según el umbral. | Igual que error.log. |
-| Consola legible con colores | LOG_LEVEL. | Solo development. |
-| stderr de emergencia | Texto mínimo fijo, sin objetos Error ni datos privados. | Solo cuando no puede inicializarse configuración/logging, falla un transporte o no puede registrarse un fallo de cierre. |
-
-`ActiveLogTransport` extiende el transporte rotativo existente para mantener los
-nombres literales activos. Un enlace duro comparte el mismo archivo regular:
-**no duplica escrituras ni espacio** y no requiere permisos de creación de symlinks.
-Al abrir o rotar se actualiza el nombre activo con operaciones asíncronas; los
-eventos se escriben en el archivo fechado. No hay escrituras síncronas añadidas
-por evento. Ambos destinos tienen rotación diaria, 10 MB y retención de 14 días,
-con auditorías independientes. El umbral puede excederse por un registro antes
-de rotar; retención y cambio de fecha se evalúan al escribir, no mediante un cron.
-
-Se verificó realmente en **Windows NTFS y Linux Docker**, como usuario habitual
-sin cambios de políticas ni ejecución administrativa. El directorio de logs debe
-estar en un filesystem que admita enlaces duros y mantener activo/históricos en
-el mismo volumen. Para bind mounts con otro filesystem, validar esta capacidad
-y permisos antes de desplegar. Un fallo se informa con una emergencia segura;
-no se oculta ni se inventa que existe el archivo activo.
-
-Nombres efectivos:
-
-```text
-logs/error.log                   # nombre activo del último errors-...
-logs/combined.log                # nombre activo del último combined-...
-logs/errors-2026-11-28.log        # archivo fechado; .1, .2, ... por tamaño
-logs/combined-2026-11-28.log
-logs/error-audit.json
-logs/combined-audit.json
-```
-
-Durante la actualización asíncrona del enlace, el nombre activo puede apuntar
-brevemente al archivo anterior; los eventos nuevos ya están en el archivo fechado.
-Al reiniciar se vuelve a asociar el nombre activo. Para consultar o respaldar el
-historial completo, recorrer **solo los archivos fechados**, no sumar además los
-activos, porque son el mismo contenido. No editar ni eliminar auditorías sin una
-política administrativa: el rotador las necesita para la retención.
-Los históricos de instalaciones anteriores con auditorías de nombre hash no se
-migran automáticamente a error-audit.json: respaldarlos y revisar su retención
-administrativamente. Esta etapa no leyó ni eliminó archivos privados existentes.
-
-En Docker, montar un volumen persistente en `/app/logs`, con permisos de escritura
-para node/UID 1000. Tanto activos como históricos y auditorías sobreviven al
-reemplazo del contenedor; se comprobó sobre `shipnow:final-stage5`. No usar una
-carpeta pública ni exponer logs mediante la API. Se recomienda un escritor de la
-aplicación por directorio/volumen; no se implementa coordinación de rotación entre
-múltiples réplicas. Respaldar los archivos fechados y auditorías de manera coherente,
-controlar espacio y permisos y conservar los diagnósticos como información privada.
-
-Para consultar localmente los activos (pueden contener diagnósticos privados):
-
-```powershell
-Get-Content ./logs/error.log -Tail 20
-Get-Content ./logs/combined.log -Tail 20
-```
-
-```sh
-tail -n 20 logs/error.log
-tail -n 20 logs/combined.log
-```
-
-Cada línea es JSON estructurado. Ejemplos ficticios seguros:
-
-```json
-{"timestamp":"2026-11-28T12:00:00.000Z","level":"info","message":"SHIPMENT_CREATED"}
-{"timestamp":"2026-11-28T12:00:01.000Z","level":"error","message":"HTTP_ERROR code=INTERNAL_ERROR status=500","diagnostic":{"name":"Error","message":"Fallo controlado","stack":"Error: Fallo controlado\n    at guardar (<app>/src/repositories/example.repository.js:10:5)"}}
-```
-
-El primer registro aparece solo en combined.log si su filtro incluye info. El
-segundo puede aparecer en ambos destinos: eso es distribución intencional, no
-una doble emisión del error. Se conserva `diagnosticMetadata` con saneamiento,
-frames relativos, límites y causas. No se copian bodies, documentos, direcciones,
-contenido binario, correos, URI privadas ni metadatos arbitrarios. El cliente
-HTTP sigue recibiendo únicamente el error público centralizado.
-
-SIGINT y SIGTERM conservan el cierre de diez segundos: servidor HTTP, MongoDB,
-fin de Winston y cierre de transports. Winston espera ambos archivos, **incluidos
-los streams anteriores pendientes por una rotación**, y los enlaces activos antes
-de anunciar finish. No se promete recuperación total ante SIGKILL, corte de energía
-o timeout forzado, ni durabilidad equivalente a una transacción de base de datos.
-Los fallos de transporte emiten un mensaje seguro una vez por instancia, fuera de
-Winston para evitar recursión. Si no se puede construir ningún destino persistente,
-se usa un destino de emergencia mínimo, sin el fallback de Winston que imprime objetos.
-
-Si la configuración impide construir el logger, el bootstrap muestra solo un
-mensaje mínimo en stderr (indicando la variable conocida cuando es posible) y
-sale con código 1, sin escuchar ni conectarse. Los fallos iniciales de MongoDB en
-production se guardan como fatal en ambos archivos según sus filtros, y el proceso
-termina sin abrir el puerto. No depender de docker logs para la actividad normal
-productiva; sí puede contener una emergencia del logger/configuración.
-
-`/api/logger-test` conserva `{status:"ok"}` y emite los seis eventos únicamente en
-development; production y test siguen devolviendo 404. No se agregan rutas para
-leer logs. Los eventos de Shipments siguen fuera del callback transaccional y
-solo se emiten tras commit. Una prueba funcional lee combined.log y comprueba
-creación, reasignación, transiciones y eliminación, y ausencia del éxito de un rollback.
-
-La etapa conserva las 738 pruebas anteriores y agrega **32**: 31 de regresión y
-una funcional. Total **770 (263 + 461 + 46)**. Se comprueba contenido real de ambos
-archivos, 18 combinaciones entorno/LOG_LEVEL, hardlinks, reinicio, rotación por
-tamaño y fecha, retención, saneamiento, fallos y cierre. Las dos ejecuciones de
-npm test son repetibles sin limpieza manual. El verificador Docker conserva 17
-comprobaciones y añade tres: **20 aprobadas**. No se modifica el flujo de envíos,
-los modelos, los 25 endpoints, los 36 schemas ni los 48 códigos de error.
-
-Git y el contexto Docker excluyen activos, históricos, auditorías y diagnósticos
-generados. Las suites usan carpetas temporales y no generan logs reales en el
-repositorio ni acceden a Atlas. Compose y multi-stage se incorporan en la Etapa 6
-sin modificar esta política de logging.
-
+Las suites de Shipments comprueban índices, referencias, ciclo completo, tracking,
+idempotencia, reasignación y carreras de creación/actualización/eliminación.
+Los tests reales verifican rollback de las tres operaciones después de observar
+una escritura MongoDB efectiva, sin cambios parciales ni eventos inválidos.
+Docker Compose prueba además el flujo completo por HTTP con su replica set.
 
 ## Docker Compose — API y MongoDB transaccional
 
@@ -2360,15 +2309,14 @@ configuración **académica local**, sin Atlas, credenciales privadas ni configu
 manual del replica set. La API conserva NODE_ENV=production y su política de endpoints.
 No presenta alta disponibilidad, autenticación o TLS; no debe exponerse públicamente.
 
-### Desde un clon limpio
+### Ejecutar Compose
 
 Requiere Docker con motor Linux y Docker Compose v2 actual o posterior; se verificó
 con Docker 29.9.3 y Compose 5.7.1 en Docker Desktop/Windows. Los siguientes comandos
 son iguales en PowerShell y Linux/macOS:
 
 ```sh
-git clone https://github.com/agostinamasino/ShipNow.git
-cd ShipNow
+# Desde la raíz del clon preparado en la guía rápida:
 docker compose config
 docker compose up --build
 ```
@@ -2581,6 +2529,13 @@ npm test
 npm test
 ```
 
+El verificador Compose publicado reconstruye la etiqueta fija shipnow:final-stage6.
+Ejecutarlo en un entorno de evaluación propio; si esa etiqueta debe conservarse,
+usar una etiqueta exclusiva en el despliegue manual mediante SHIPNOW_IMAGE. El
+verificador individual sí permite --image. La auditoría final protegió las imágenes
+previas con una adaptación temporal de esa etiqueta en el verificador del clon,
+sin cambiar API, Compose ni código productivo; no modifica el verificador publicado.
+
 Los verificadores admiten la ruta del ejecutable Docker como argumento posicional
 cuando no está en PATH. Compose usa un proyecto aleatorio shipnow-c6-..., puerto
 dinámico en 127.0.0.1, .env ficticio y volúmenes exclusivos; valida las etiquetas
@@ -2589,10 +2544,9 @@ SIGINT/SIGTERM con intento de limpieza. No utiliza Atlas ni recursos de otro pro
 La base se llama shipnow_compose dentro de su instancia exclusiva, no la base del usuario.
 No redirigir npm test a esta base: su integración sigue creando otro MongoDB temporal.
 
-Resultados de la Etapa 6: **781 pruebas (274 regresión + 461 funcionales + 46 reales)**,
-con las 770 anteriores conservadas y 11 nuevas. Las dos ejecuciones completas pasan
-sin limpieza manual. Se conservan las **20 verificaciones Docker individuales** y
-se incorporan **15 verificaciones Compose**: configuración, orden de arranque,
+La auditoría final valida **781 pruebas (274 regresión + 461 funcionales + 46 reales)**
+desde GitHub y el proyecto original, además de **20 verificaciones Docker** y
+**15 verificaciones Compose**: configuración, orden de arranque,
 endpoints, flujo transaccional, conflictos/eliminación, archivos, permisos/logs,
 error real de lectura, reemplazo de API, caída/recuperación, stop/start, down/up y
 continuidad transaccional. Todos los recursos temporales se eliminan, conservando
